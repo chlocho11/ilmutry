@@ -17,6 +17,7 @@ test('WebRTC sends the mic track, plays remote audio and checkpoints finalized c
     close(){}
   };
   globalThis.Audio=class {setAttribute(){} play(){played=true;return Promise.resolve();} pause(){}};
+  if (!globalThis.navigator) globalThis.navigator={};
   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>stream},configurable:true});
   S.store={token:async()=>'user-test-token'};
   globalThis.fetch=async (url,options)=>{requests.push(url);assert.equal(options.headers.Authorization,'Bearer user-test-token');return Response.json({sdp:'answer'});};

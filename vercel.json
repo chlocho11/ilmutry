@@ -2,7 +2,7 @@
   "buildCommand": "node -e \"require('node:fs').cpSync('prototype/index.html', 'public/prototype/index.html')\"",
   "outputDirectory": "public",
   "cleanUrls": true,
-  "functions": { "api/*.js": { "maxDuration": 120 } },
+  "functions": { "api/*.js": { "maxDuration": 120, "includeFiles": "lib/rooted-companion.md" } },
   "rewrites": [{ "source": "/prototype", "destination": "/prototype/index.html" }, { "source": "/((?!api/|.*\\..*).*)", "destination": "/index.html" }],
   "headers": [{ "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
 }
