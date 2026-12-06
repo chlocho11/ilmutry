@@ -36,9 +36,17 @@ export function localStore({sample = true} = {}) {
     db.user = { id: 'local-user', email: 'this device' };
   }
   for (const table of TABLES) db[table] ||= [];
+  function readUpdates() {
+    const stored=localStorage.getItem(LKEY);
+    if (!stored) return;
+    db=JSON.parse(stored);
+    for (const table of TABLES) db[table] ||= [];
+  }
   function ready() {
     if (!needsSample || db.families.length) return;
     seed ||= sampleFamily(db.user.id).then(rows => {
+      readUpdates();
+      if(db.families.length) return;
       for (const t of TABLES) db[t].push(...(rows[t] || []));
       save();
     }).catch(err => { seed = null; throw err; });
@@ -49,9 +57,8 @@ export function localStore({sample = true} = {}) {
     await ready();
     const update=()=>{
       const previous=db;
-      const stored=localStorage.getItem(LKEY);
-      db=stored ? JSON.parse(stored) : structuredClone(previous);
-      for (const table of TABLES) db[table] ||= [];
+      db=structuredClone(previous);
+      readUpdates();
       try {const result=change(); save(); return structuredClone(result);}
       catch(error){db=previous;throw error;}
     };
@@ -79,6 +86,13 @@ export function localStore({sample = true} = {}) {
       throw new Error('This chapter belongs to another storyteller.');
     const prior=db.conversations.find(x=>x.id===c.id);
     if(prior && (prior.family_id!==c.family_id || prior.person_id!==c.person_id)) throw new Error('Invalid conversation.');
+    if(prior) {
+      let matched=0;
+      const earlier=prior.turns || [];
+      for(const t of c.turns || []) if(earlier[matched]?.role===t.role && earlier[matched]?.text===t.text) matched++;
+      if(matched!==earlier.length || prior.recording_paths?.some(p=>!c.recording_paths?.includes(p)))
+        throw new Error('This conversation was updated on another device.');
+    }
     if(prior && prior.updated_at>c.updated_at && c.status==='open') throw new Error('This conversation was updated on another device.');
     if(prior) Object.assign(prior,c); else db.conversations.push(c);
     return c;
@@ -90,13 +104,14 @@ export function localStore({sample = true} = {}) {
     async signUp() { return db.user; }, async signIn() { return db.user; }, async signOut() {}, async sendReset() {},
     async myFamilies() {
       await ready();
+      readUpdates();
       return db.family_members.filter(m => m.user_id === db.user.id).map(m => ({ ...db.families.find(f => f.id === m.family_id), role: m.role, person_id: m.person_id, display_name: m.display_name })).filter(f => f.id);
     },
-    async createFamily(name, display) {
+    createFamily(name, display) {return transaction(()=>{
       const f = { id: uid(), name: name || 'Our family', invite_code: Math.random().toString(36).slice(2, 8).toUpperCase(), created_by: db.user.id, created_at: new Date().toISOString() };
       db.families.push(f); db.family_members.push({ family_id: f.id, user_id: db.user.id, role: 'owner', display_name: display || null, person_id: null, joined_at: f.created_at });
-      save(); return f;
-    },
+      return f;
+    });},
     createFamilyTree(draft) {return transaction(()=>{
       const {requestId:id,name,zh,selfId,people,relations}=draft;
       const previous=db.families.find(f=>f.id===id);
@@ -158,12 +173,13 @@ export function localStore({sample = true} = {}) {
     async joinFamily() { throw new Error('Joining a family needs the online version. This demo keeps everything on this device.'); },
     async load(fid) {
       await ready();
+      readUpdates();
       const by = t => db[t].filter(r => r.family_id === fid);
       const stories = by('stories'), ids = new Set(stories.map(s => s.id));
       return { family: db.families.find(f => f.id === fid), members: by('family_members'), people: by('people'), relations: by('relations'), stories,
         links: db.story_people.filter(l => ids.has(l.story_id)), traits: by('traits'), memories: by('memories'), chats: by('chats'), conversations: by('conversations') };
     },
-    async insert(table, row) {
+    insert(table, row) {return transaction(()=>{
       const r = { id: uid(), created_at: new Date().toISOString(), ...row };
       if (table === 'relations') {
         normaliseRel(r);
@@ -172,14 +188,14 @@ export function localStore({sample = true} = {}) {
         if (dup) return dup;
       }
       if (table === 'people' && !r.aliases) r.aliases = [];
-      db[table].push(r); save(); return r;
-    },
-    async update(table, id, patch) {
+      db[table].push(r); return r;
+    });},
+    update(table, id, patch) {return transaction(()=>{
       const r = db[table].find(x => x.id === id); if (!r) throw new Error('not found');
       Object.assign(r, patch, table === 'stories' || table === 'chats' ? { updated_at: new Date().toISOString() } : {});
-      save(); return r;
-    },
-    async remove(table, id) {
+      return r;
+    });},
+    remove(table, id) {return transaction(()=>{
       db[table] = db[table].filter(x => x.id !== id);
       if (table === 'people') {
         db.relations = db.relations.filter(r => r.a !== id && r.b !== id);
@@ -192,13 +208,12 @@ export function localStore({sample = true} = {}) {
       }
       if (table === 'stories') { db.story_people = db.story_people.filter(l => l.story_id !== id); db.traits.forEach(t => { if (t.story_id === id) t.story_id = null; }); }
       if (table === 'stories') db.conversations.forEach(c=>{if(c.chapter_id===id)c.chapter_id=null;});
-      save();
-    },
-    async link(story_id, person_id, mention) {
-      if (!db.story_people.some(l => l.story_id === story_id && l.person_id === person_id)) { db.story_people.push({ story_id, person_id, mention: mention || null }); save(); }
-    },
-    async unlinkStory(story_id) { db.story_people = db.story_people.filter(l => l.story_id !== story_id); save(); },
-    async merge(keep, drop) {
+    });},
+    link(story_id, person_id, mention) {return transaction(()=>{
+      if (!db.story_people.some(l => l.story_id === story_id && l.person_id === person_id)) db.story_people.push({ story_id, person_id, mention: mention || null });
+    });},
+    unlinkStory(story_id) {return transaction(()=>{ db.story_people = db.story_people.filter(l => l.story_id !== story_id); });},
+    merge(keep, drop) {return transaction(()=>{
       if (keep === drop) return;
       const K = db.people.find(p => p.id === keep), D = db.people.find(p => p.id === drop);
       if (!K || !D || K.family_id !== D.family_id) throw new Error('Both people must be in the same family');
@@ -218,9 +233,8 @@ export function localStore({sample = true} = {}) {
       if (K.gender === 'u') K.gender = D.gender;
       K.is_storyteller = K.is_storyteller || D.is_storyteller;
       db.people = db.people.filter(p => p.id !== drop);
-      save();
-    },
-    async newInvite(fid) { const f = db.families.find(x => x.id === fid); f.invite_code = Math.random().toString(36).slice(2, 8).toUpperCase(); save(); return f.invite_code; },
+    });},
+    newInvite(fid) {return transaction(()=>{ const f = db.families.find(x => x.id === fid); f.invite_code = uid().slice(0,6).toUpperCase(); return f.invite_code; });},
     async upload(fid, blob, ext) { const path = `${fid}/${uid()}.${ext}`; await idbPut(path, blob); return path; },
     async mediaUrl(path) {
       if (!path) return null;

@@ -397,9 +397,19 @@ end $$;
 
 create or replace function public.save_story_conversation(record jsonb) returns public.conversations
 language plpgsql set search_path=public as $$
-declare c public.conversations;
+declare c public.conversations; prior public.conversations; turn jsonb; matched int:=0;
 begin
   select * into c from jsonb_populate_record(null::public.conversations,record);
+  perform pg_advisory_xact_lock(hashtextextended(c.id::text,0));
+  select * into prior from public.conversations where id=c.id for update;
+  if found then
+    for turn in select value from jsonb_array_elements(c.turns) loop
+      if (prior.turns->matched->>'role')=turn->>'role' and (prior.turns->matched->>'text')=turn->>'text' then matched:=matched+1; end if;
+    end loop;
+    if matched<>jsonb_array_length(prior.turns) or not prior.recording_paths <@ c.recording_paths then
+      raise exception 'This conversation was updated on another device';
+    end if;
+  end if;
   insert into public.conversations select c.* on conflict(id) do update set
     chapter_id=excluded.chapter_id,status=excluded.status,title=excluded.title,summary=excluded.summary,
     turns=excluded.turns,unfinished_topics=excluded.unfinished_topics,recording_paths=excluded.recording_paths,updated_at=excluded.updated_at

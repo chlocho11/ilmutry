@@ -55,3 +55,19 @@ test('a resumed conversation saves its chapter once and invalid siblings roll ba
   assert.equal(restored.conversations[0].status,'saved');
   assert.deepEqual(restored.stories.find(x=>x.id===s.id).recording_paths,['old','new']);
 });
+
+test('a later clock cannot replace another device’s new turn or recording',async()=>{
+  device();
+  const a=localStore(), [book]=await a.myFamilies(), b=localStore();
+  const base=(await a.load(book.id)).conversations[0];
+  const fork=(text,stamp)=>({...structuredClone(base),turns:[...base.turns,{role:'user',text}],recording_paths:[text],updated_at:stamp});
+  await a.saveConversation(fork('First device','2027-01-01T01:01:00Z'));
+  const later=fork('Second device','2027-01-02T01:01:00Z');
+  await assert.rejects(b.saveConversation(later),/another device/);
+  await assert.rejects(b.saveConversationChapters({conversation:later,chapters:[{id:'am7',title:'Changed'}]}),/another device/);
+  assert.equal((await localStore().load(book.id)).conversations[0].turns.at(-1).text,'First device');
+  await b.update('stories','am1',{photo_path:'family/photo.jpg'});
+  const refreshed=await a.load(book.id);
+  assert.equal(refreshed.conversations[0].turns.at(-1).text,'First device');
+  assert.equal(refreshed.stories.find(s=>s.id==='am1').photo_path,'family/photo.jpg');
+});

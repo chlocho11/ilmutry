@@ -75,6 +75,12 @@ begin
   if (select count(*) from stories where id=sid)<>1 or not exists(select 1 from conversations where id=cid and status='saved' and chapter_id=sid)
     then raise exception 'Repeat save failed'; end if;
   if (select cardinality(recording_paths) from stories where id=sid)<>2 then raise exception 'Missing recordings'; end if;
+  conversation:=conversation || jsonb_build_object('updated_at',now()+interval '1 second','turns','[{"role":"user","text":"First device"}]'::jsonb);
+  perform save_story_conversation(conversation);
+  begin
+    perform save_story_conversation(conversation || jsonb_build_object('updated_at',now()+interval '1 hour','turns','[{"role":"user","text":"Second device"}]'::jsonb));
+    raise exception 'A later clock replaced an existing turn';
+  exception when others then if sqlerrm not like '%updated on another device%' then raise; end if; end;
   perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000c',true);
   if exists(select 1 from conversations where id=cid) then raise exception 'Private call was visible'; end if;
 end $$;
