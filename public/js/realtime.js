@@ -89,6 +89,10 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
         if (e.transcript?.trim()) onTurn({role:e.type.startsWith('conversation.')?'user':'assistant',text:e.transcript.trim(),itemId:e.item_id});
         break;
       case 'response.function_call_arguments.done': {
+        if (e.name==='family_tree_ready' && sessionType==='family') {
+          send({type:'conversation.item.create',item:{type:'function_call_output',call_id:e.call_id,output:'Review requested.'}});
+          onDecision({done:true}); break;
+        }
         if (e.name!=='story_decision' || sessionType!=='story') break;
         let args; try {args=JSON.parse(e.arguments);} catch {break;}
         send({type:'conversation.item.create',item:{type:'function_call_output',call_id:e.call_id,output:'Decision received by the app.'}});
