@@ -23,3 +23,33 @@ test('Jia Hui opens the supplied Lim book, while a new personal library starts e
   assert.equal(snap.conversations[0].turns.at(-1).role,'user');
   assert.deepEqual(await localStore({sample:false}).myFamilies(),[]);
 });
+
+test('family setup is atomic and repeatable, and relationship changes survive a reload', async () => {
+  device();
+  const store=localStore({sample:false});
+  const draft={requestId:'family1',name:'Our family',selfId:'me',people:[{id:'me',name:'Ali'},{id:'ma',name:'Mama'},{id:'pa',name:'Papa'}],relations:[{a:'ma',b:'me',kind:'parent'}]};
+  const book=await store.createFamilyTree(draft);
+  assert.equal((await store.createFamilyTree(draft)).id,book.id);
+  assert.equal((await store.myFamilies()).length,1);
+  await store.saveTreePerson(book.id,{id:'pa',name:'Pa'},{spouseId:'ma',parentId:null});
+  await assert.rejects(store.saveTreePerson(book.id,{id:'ma',name:'Mama'},{parentId:'me',spouseId:'pa'}));
+  await assert.rejects(store.updateMembership(book.id,{person_id:'missing'}));
+  const snap=await localStore({sample:false}).load(book.id);
+  assert.equal(snap.relations.length,2);
+  assert.equal(snap.members[0].person_id,'me');
+});
+
+test('a resumed conversation saves its chapter once and invalid siblings roll back together',async()=>{
+  device();
+  const store=localStore(), [book]=await store.myFamilies(), snap=await store.load(book.id);
+  const c=snap.conversations[0], s=snap.stories.find(s=>s.id===c.chapter_id);
+  const chapter={...s,original:s.original+' More.',recording_paths:['old','new']};
+  await assert.rejects(store.saveConversationChapters({conversation:c,chapters:[chapter,{id:'bad',title:''}]}));
+  assert.equal((await store.load(book.id)).stories.find(x=>x.id===s.id).original,s.original);
+  await store.saveConversationChapters({conversation:c,chapters:[chapter]});
+  await store.saveConversationChapters({conversation:c,chapters:[chapter]});
+  const restored=await localStore().load(book.id);
+  assert.equal(restored.stories.length,23);
+  assert.equal(restored.conversations[0].status,'saved');
+  assert.deepEqual(restored.stories.find(x=>x.id===s.id).recording_paths,['old','new']);
+});

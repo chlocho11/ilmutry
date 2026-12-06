@@ -5,6 +5,7 @@ import { uid } from './util.js';
 import { sampleFamily } from './sample.js';
 
 const TABLES = ['families', 'family_members', 'people', 'relations', 'stories', 'story_people', 'traits', 'memories', 'chats', 'conversations'];
+const covers=['#5e2c26','#1f3a4a','#3d3a1e','#3a2448','#24402f'];
 
 /* ===================== local (this device) ===================== */
 function idb() {
@@ -44,6 +45,44 @@ export function localStore({sample = true} = {}) {
     return seed;
   }
   const urls = new Map();
+  async function transaction(change) {
+    await ready();
+    const update=()=>{
+      const previous=db;
+      const stored=localStorage.getItem(LKEY);
+      db=stored ? JSON.parse(stored) : structuredClone(previous);
+      for (const table of TABLES) db[table] ||= [];
+      try {const result=change(); save(); return structuredClone(result);}
+      catch(error){db=previous;throw error;}
+    };
+    return globalThis.window?.navigator?.locks ? navigator.locks.request(LKEY,update) : update();
+  }
+  function familyMember(fid) {
+    const m=db.family_members.find(m=>m.user_id===db.user.id && m.family_id===fid);
+    if(!m) throw new Error('This book is unavailable.');
+    return m;
+  }
+  function familyPerson(fid,id) {
+    const person=db.people.find(p=>p.id===id && p.family_id===fid);
+    if(!person) throw new Error('Choose someone in this family.');
+    return person;
+  }
+  function insertRelation(fid, a,b,kind) {
+    familyPerson(fid,a);familyPerson(fid,b);
+    if (a===b) throw new Error('A person cannot be related to themselves.');
+    const r=normaliseRel({id:uid(),family_id:fid,a,b,kind});
+    if(!db.relations.some(x=>x.a===r.a&&x.b===r.b&&x.kind===kind)) db.relations.push(r);
+  }
+  function writeConversation(c) {
+    familyMember(c.family_id);familyPerson(c.family_id,c.person_id);
+    if(c.chapter_id && !db.stories.some(s=>s.id===c.chapter_id && s.person_id===c.person_id && s.family_id===c.family_id))
+      throw new Error('This chapter belongs to another storyteller.');
+    const prior=db.conversations.find(x=>x.id===c.id);
+    if(prior && (prior.family_id!==c.family_id || prior.person_id!==c.person_id)) throw new Error('Invalid conversation.');
+    if(prior && prior.updated_at>c.updated_at && c.status==='open') throw new Error('This conversation was updated on another device.');
+    if(prior) Object.assign(prior,c); else db.conversations.push(c);
+    return c;
+  }
   const api = {
     mode: 'local',
     user: () => db.user,
@@ -58,6 +97,62 @@ export function localStore({sample = true} = {}) {
       db.families.push(f); db.family_members.push({ family_id: f.id, user_id: db.user.id, role: 'owner', display_name: display || null, person_id: null, joined_at: f.created_at });
       save(); return f;
     },
+    createFamilyTree(draft) {return transaction(()=>{
+      const {requestId:id,name,zh,selfId,people,relations}=draft;
+      const previous=db.families.find(f=>f.id===id);
+      if(previous) {familyMember(id);return previous;}
+      const at=new Date().toISOString();
+      const family={id,name,zh,cover_colour:covers[db.families.length%covers.length],invite_code:uid().slice(0,6).toUpperCase(),created_by:db.user.id,created_at:at};
+      if(!name?.trim() || !people.some(p=>p.id===selfId)) throw new Error('Complete your family name and your own card.');
+      db.families.push(family);
+      for(const person of people) {
+        if(!person.name?.trim() || db.people.some(p=>p.id===person.id)) throw new Error('Check the names in the family tree.');
+        db.people.push({...person,family_id:id,is_storyteller:true,aliases:[],created_at:at});
+      }
+      for(const r of relations) insertRelation(id,r.a,r.b,r.kind);
+      db.family_members.push({family_id:id,user_id:db.user.id,role:'owner',display_name:familyPerson(id,selfId).call_name||familyPerson(id,selfId).name,person_id:selfId,joined_at:at});
+      return family;
+    });},
+    updateMembership(fid,fields) {return transaction(()=>{
+      const member=familyMember(fid);
+      if(fields.person_id) familyPerson(fid,fields.person_id);
+      for(const k of ['display_name','person_id']) if(k in fields) member[k]=fields[k];
+      return member;
+    });},
+    saveTreePerson(fid, fields, {parentId,spouseId}) {return transaction(()=>{
+      familyMember(fid);
+      if(!fields.name?.trim()) throw new Error('Add a name.');
+      const id=fields.id || uid(), exists=db.people.some(p=>p.id===id);
+      const row=exists?familyPerson(fid,id):{id,family_id:fid,aliases:[],is_storyteller:true,created_at:new Date().toISOString()};
+      Object.assign(row,fields,{id,family_id:fid});
+      if(!exists) db.people.push(row);
+      if(spouseId && db.relations.some(r=>r.kind==='spouse' && (r.a===spouseId||r.b===spouseId) && r.a!==id && r.b!==id))
+        throw new Error('That person already has a spouse in this book.');
+      db.relations=db.relations.filter(r=>!(r.kind==='parent' && r.b===id) && !(r.kind==='spouse' && (r.a===id||r.b===id)));
+      if(parentId){
+        const stack=[id], seen=new Set();
+        while(stack.length){const next=stack.pop(); if(next===parentId) throw new Error('A descendant cannot be a parent.');
+          if(seen.has(next))continue;seen.add(next);stack.push(...db.relations.filter(r=>r.kind==='parent' && r.a===next).map(r=>r.b));}
+        insertRelation(fid,parentId,id,'parent');
+      }
+      if(spouseId) insertRelation(fid,id,spouseId,'spouse');
+      return row;
+    });},
+    saveConversation(record) {return transaction(()=>writeConversation(structuredClone(record)));},
+    saveConversationChapters({conversation,chapters}) {return transaction(()=>{
+      if(!chapters?.length) throw new Error('Choose a chapter to save.');
+      const at=new Date().toISOString(), {family_id,person_id}=conversation;
+      const saved=chapters.map(c=>{
+        if(!c.title?.trim()) throw new Error('Give each chapter a title.');
+        const row=db.stories.find(s=>s.id===c.id);
+        if(row && (row.family_id!==family_id || row.person_id!==person_id)) throw new Error('Invalid chapter.');
+        const s={id:c.id||uid(),created_at:at,...row,...c,family_id,person_id,updated_at:at};
+        if(row) Object.assign(row,s); else db.stories.push(s);
+        return s;
+      });
+      writeConversation({...conversation,status:'saved',updated_at:at,chapter_id:saved[0].id});
+      return saved;
+    });},
     async joinFamily() { throw new Error('Joining a family needs the online version. This demo keeps everything on this device.'); },
     async load(fid) {
       await ready();
@@ -90,9 +185,11 @@ export function localStore({sample = true} = {}) {
         const gone = new Set(db.stories.filter(s => s.person_id === id).map(s => s.id));
         db.stories = db.stories.filter(s => !gone.has(s.id));
         db.story_people = db.story_people.filter(l => !gone.has(l.story_id));
-        for (const t of ['traits', 'memories', 'chats']) db[t] = db[t].filter(x => x.person_id !== id);
+        for (const t of ['traits', 'memories', 'chats','conversations']) db[t] = db[t].filter(x => x.person_id !== id);
+        db.family_members.forEach(m=>{if(m.person_id===id)m.person_id=null;});
       }
       if (table === 'stories') { db.story_people = db.story_people.filter(l => l.story_id !== id); db.traits.forEach(t => { if (t.story_id === id) t.story_id = null; }); }
+      if (table === 'stories') db.conversations.forEach(c=>{if(c.chapter_id===id)c.chapter_id=null;});
       save();
     },
     async link(story_id, person_id, mention) {
@@ -111,7 +208,7 @@ export function localStore({sample = true} = {}) {
       const moved = db.relations.filter(r => r.a === drop || r.b === drop).map(r => normaliseRel({ ...r, a: r.a === drop ? keep : r.a, b: r.b === drop ? keep : r.b }));
       db.relations = db.relations.filter(r => r.a !== drop && r.b !== drop);
       for (const r of moved) if (r.a !== r.b && !db.relations.some(x => x.a === r.a && x.b === r.b && x.kind === r.kind)) db.relations.push(r);
-      for (const t of ['traits', 'memories', 'chats', 'family_members']) db[t].forEach(x => { if (x.person_id === drop) x.person_id = keep; });
+      for (const t of ['traits', 'memories', 'chats','conversations', 'family_members']) db[t].forEach(x => { if (x.person_id === drop) x.person_id = keep; });
       K.aliases = [...new Set([...(K.aliases || []), ...(D.aliases || []), D.name, D.call_name, D.other_name].filter(x => x && x !== K.name))];
       for (const f of ['other_name', 'call_name', 'born_year', 'birthplace', 'language', 'photo_path', 'portrait_line']) if (K[f] == null || K[f] === '') K[f] = D[f];
       if (K.gender === 'u') K.gender = D.gender;
@@ -129,7 +226,14 @@ export function localStore({sample = true} = {}) {
       const u = URL.createObjectURL(b); urls.set(path, u); return u;
     },
     async token() { return null; },
-    reset() { localStorage.removeItem(LKEY); },
+    async reset() {
+      if (!sample) return;
+      const rows=await sampleFamily(db.user.id), fid=rows.families[0].id;
+      await transaction(()=>{
+        const ids=new Set(db.stories.filter(s=>s.family_id===fid).map(s=>s.id));
+        for(const t of TABLES) db[t]=db[t].filter(r=>t==='families'?r.id!==fid:t==='story_people'?!ids.has(r.story_id):r.family_id!==fid).concat(rows[t]||[]);
+      });
+    },
   };
   return api;
 }
