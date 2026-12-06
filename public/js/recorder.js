@@ -6,10 +6,12 @@ export const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window
 const pick = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
 const extOf = t => /mp4|m4a|aac/.test(t) ? 'm4a' : /ogg/.test(t) ? 'ogg' : /wav/.test(t) ? 'wav' : 'webm';
 
-export async function startRecording(onLevel, onCaption) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+export async function startRecording(onLevel, onCaption, sharedStream) {
+  const stream = sharedStream?.clone() || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
   const type = pick();
-  const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); }
+  catch (err) { stream.getTracks().forEach(track=>track.stop()); throw err; }
   const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   let ctx, raf;
   if (onLevel) {
