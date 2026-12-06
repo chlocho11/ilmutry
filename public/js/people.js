@@ -3,6 +3,8 @@
 import { $, $$, esc, open, close, toast, pronoun, ylab } from './util.js';
 import { S, teller, tellers, person, storiesOf, storiesMentioning, displayName, refresh, setTeller, emit } from './state.js';
 import { generations, relationTo, implied, graph } from './kin.js';
+import { RELATIONS } from './family-draft.js';
+import { uid } from './util.js';
 import { portrait, aiOn } from './ai.js';
 
 const KINDS = [['parent', 'is the father / mother of'], ['child', 'is the son / daughter of'], ['spouse', 'is the husband / wife of'], ['sibling', 'is the brother / sister of']];
@@ -13,8 +15,10 @@ const card = (p, root) => {
   return `<button class="per ${root && p.id === root.id ? 'her' : ''} ${p.is_storyteller ? 'st' : ''}" data-p="${esc(p.id)}"><b>${esc(displayName(p))}</b>${p.other_name ? `<span>${esc(p.other_name)}</span>` : ''}<small>${p.call_name && p.call_name !== p.name ? esc(p.name) + ' · ' : ''}${r ? esc(displayName(root)) + "'s " + esc(r) : p.born_year ? 'b. ' + p.born_year : ''}</small></button>`;
 };
 
-/* ---------- family tree ---------- */
-export function familyPanel() {
+export function familyPanel() { close(); emit('family',S.family.id); }
+
+/* ---------- family connections and shared memories ---------- */
+function familyConnections() {
   const root = teller(); const all = S.snap.people;
   const lv = root ? generations(S.g, root.id) : new Map();
   const levels = [...new Set([...lv.values()])].sort((a, b) => a - b);
@@ -91,6 +95,7 @@ export function personPanel(id) {
   let sureM = false;
   $('#merge', pane).onclick = async e => {
     const other = $('#mg', pane).value; if (!other) return toast('Choose who to merge with');
+    if (S.snap.members.some(m=>m.person_id===id) && S.snap.members.some(m=>m.person_id===other)) return toast('Each person is linked to a different account. Choose which page to unlink in Settings first.');
     if (!sureM) { sureM = true; e.target.textContent = `Yes, they are the same person`; return; }
     // keep whichever record holds more (film, stories, connections, details), so nothing useful is lost
     const score = x => (x.is_storyteller ? 100 : 0) + storiesOf(x.id).length * 10 + S.snap.relations.filter(r => r.a === x.id || r.b === x.id).length * 3 + ['born_year', 'other_name', 'call_name', 'birthplace', 'language'].filter(f => x[f]).length + (x.gender !== 'u' ? 1 : 0);
@@ -160,3 +165,48 @@ export function whoPanel() {
     } catch { $('#rs', pane).textContent = 'Could not reach the historian just now.'; re.disabled = false; }
   };
 }
+
+// Canonical parent and spouse choices place a person in the branching tree.
+export function editTreePerson(id) {
+  const p=person(id) || {}, self=S.snap.members.find(m=>m.user_id===S.user?.id)?.person_id;
+  const parent=S.snap.relations.find(r=>r.kind==='parent' && r.b===id)?.a;
+  const spouse=S.snap.relations.find(r=>r.kind==='spouse' && (r.a===id || r.b===id));
+  const partner=spouse && (spouse.a===id ? spouse.b : spouse.a);
+  const current=p.relation_label || (self && id && relationTo(S.g,self,id)) || '';
+  const kinds=[...Object.keys(RELATIONS)];
+  if(current && !kinds.includes(current))kinds.push(current);
+  const pane=open(`<div class="kick">${esc(S.family.name)}</div><h2>${id ? 'Edit '+(self===id?'your details':esc(displayName(p))) : 'Add a family member'}</h2>
+    <form id="kinForm"><div class="fld"><label for="c">What the family calls ${self===id?'you':'them'}</label><input id="c" type="text" value="${esc(p.call_name)}" placeholder="Ah Ma, Atuk, Paati..."></div>
+    <div class="fld"><label for="n">Full name</label><input id="n" type="text" value="${esc(p.name)}"></div>
+    <div class="g2 kin-fields"><div class="fld"><label for="o">Chinese or other-script name</label><input id="o" type="text" value="${esc(p.other_name)}"></div><div class="fld"><label for="b">Birth year</label><input id="b" type="number" min="1000" max="${new Date().getFullYear()}" value="${esc(p.born_year)}"></div></div>
+    ${id && self===id?'':`<div class="fld"><label for="relLabel">They are your</label><select id="relLabel"><option value="">Choose a relation</option>${kinds.map(k=>`<option ${k===current?'selected':''}>${esc(k)}</option>`).join('')}</select></div>`}
+    <div class="g2 kin-fields"><div class="fld"><label for="childOf">Child of</label><select id="childOf"><option value="">No parent chosen</option>${opt(S.snap.people,parent,id)}</select></div>
+    <div class="fld"><label for="marriedTo">Married to</label><select id="marriedTo"><option value="">No spouse chosen</option>${opt(S.snap.people,partner,id)}</select></div></div>
+    <div class="fld"><label for="bp">Grew up in</label><input id="bp" type="text" value="${esc(p.birthplace)}"></div>
+    <div class="fld"><label for="lg">Speaks</label><input id="lg" type="text" value="${esc(p.language)}"></div>
+    <div class="row"><button class="btn amb" id="save">${id?'Save':'Add to the family'}</button><button class="btn ghost" type="button" id="cancelKin">Cancel</button></div>
+    <p id="kinError" role="alert"></p></form>
+    ${id ? `<div class="row"><button class="btn ghost" id="advancedKin">Other connections and merging</button><button class="btn ghost" id="familyMemories">Family memories</button><button class="btn danger" id="removeKin">Remove ${esc(displayName(p))}</button></div>`:''}`);
+  const stableId=id || uid(), value=s=>$(s,pane)?.value.trim() || '';
+  $('#cancelKin',pane).onclick=close;
+  $('#kinForm',pane).onsubmit=async event=>{
+    event.preventDefault();
+    const call=value('#c'),name=value('#n')||call;
+    if(!name){$('#kinError',pane).textContent='Please enter a name or what the family calls them.';$('#c',pane).focus();return;}
+    const submit=$('#save',pane);submit.disabled=true;
+    try{
+      await S.store.saveTreePerson(S.family.id,{id:stableId,name,call_name:call||null,other_name:value('#o')||null,born_year:Number(value('#b'))||null,birthplace:value('#bp')||null,language:value('#lg')||null,gender:p.gender||'u',relation_label:value('#relLabel')||p.relation_label||null,is_storyteller:true},{parentId:value('#childOf')||null,spouseId:value('#marriedTo')||null});
+      await refresh();close();toast(id?'Details saved':'Added to the family');
+    }catch(e){$('#kinError',pane).textContent=e.message;submit.disabled=false;}
+  };
+  if(!id)return;
+  $('#advancedKin',pane).onclick=()=>personPanel(id);
+  $('#familyMemories',pane).onclick=()=>{setTeller(id);familyConnections();};
+  const remove=$('#removeKin',pane);
+  remove.onclick=async()=>{
+    if(!remove.dataset.confirm){remove.dataset.confirm='1';const n=storiesOf(id).length;remove.textContent=n?'Tap again: deletes '+n+(n===1?' story':' stories')+' too':'Tap again to remove';return;}
+    remove.disabled=true;
+    try{await S.store.remove('people',id);await refresh();close();toast('Removed');}catch(e){$('#kinError',pane).textContent=e.message;remove.disabled=false;}
+  };
+}
+

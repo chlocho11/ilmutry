@@ -14,8 +14,29 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/film.css">
+<link rel="stylesheet" href="/css/story-call.css">
 </head>
-<body class="path">
+<body class="library-page">
+<main id="library"><section id="landing" aria-label="About Rooted"><section class="hero"><svg class="bg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" x2="1"><stop offset="0" stop-color="#2b2a44"/><stop offset=".3" stop-color="#9a6a5e"/><stop offset=".55" stop-color="#b39a76"/><stop offset=".78" stop-color="#5b3242"/><stop offset="1" stop-color="#141220"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0c0a" stop-opacity=".2"/><stop offset=".55" stop-color="#0e0c0a" stop-opacity=".55"/><stop offset="1" stop-color="#0e0c0a"/></linearGradient></defs>
+   <rect width="1600" height="900" fill="url(#lg1)"/><circle cx="1220" cy="250" r="190" fill="#ffd59a" opacity=".14"/><circle cx="1220" cy="250" r="30" fill="#fff1d6" opacity=".8"/>
+   <path d="M0 560 Q 200 500 400 545 T 800 530 T 1200 548 T 1600 520 V900 H0Z" fill="#1a1612"/><path d="M-20 760 C 300 640, 520 820, 820 700 S 1300 640, 1640 720" stroke="#d9c7a6" stroke-opacity=".22" stroke-width="34" fill="none"/>
+   <path d="M-20 760 C 300 640, 520 820, 820 700 S 1300 640, 1640 720" stroke="#d9a35b" stroke-opacity=".6" stroke-width="2" stroke-dasharray="10 14" fill="none"/>
+   <g transform="translate(250 560)"><g data-scenery="kampung" data-lit="false"></g></g><g transform="translate(700 545)"><g data-scenery="stall" data-lit="false"></g></g><g transform="translate(1150 552)"><g data-scenery="bus" data-lit="true"></g></g><g transform="translate(1450 530)"><g data-scenery="today" data-lit="true"></g></g>
+   <rect width="1600" height="900" fill="url(#lg2)"/></svg>
+   <div class="kick">Rooted · 家史 · an AI family historian</div>
+   <h1>Before the stories are gone.</h1>
+   <p class="sub">Just talk. Rooted chats with your family in the language they're comfortable with, listens like a friend, and turns every memory into a chapter of a film the whole family can watch.</p>
+   <div class="langs"><span>Hokkien</span><span>广东话</span><span>华语</span><span>Bahasa Melayu</span><span>தமிழ்</span><span>English</span><span>Manglish also can</span></div>
+   <div class="cta"><button class="btn amb" id="lStart">Start your family →</button><button class="btn ghost" id="lSample">See a sample family</button></div></section>
+  <section class="sec"><div class="kick">How it works</div><h2>Three steps, no typing needed</h2>
+   <div class="steps3">
+    <div class="st3"><div class="n">1</div><b>Talk</b><p>Tap the mic. Rooted greets you first, finds out which language you're comfortable with, then chats with you like a Malaysian kawan: one question at a time.</p><div class="demo">"Wah, selling kuih at 5am? So hardworking leh. Which market was this ah?"</div></div>
+    <div class="st3"><div class="n">2</div><b>Rooted writes it</b><p>When it has enough, it says goodbye and writes the chapter: the year, the place, their own words, and English and BM translations.</p><div class="demo">c. 1961 · Pasar Besar Ipoh · "天还没亮就去卖kuih"</div></div>
+    <div class="st3"><div class="n">3</div><b>The family keeps it</b><p>Every person has their own page and life path. Open Ah Ma's page and pass her the phone: Rooted chats with her directly. </p><div class="demo">Ah Ma's page · 6 chapters, told by Ah Ma herself</div></div></div></section>
+  <section class="sec"><div class="kick">Why</div><h2>Most of us never asked</h2><p class="lead" style="max-width:720px;font-size:17px">Grandparents tell their stories in Hokkien or Cantonese; grandchildren reply in English. Voice notes sit in WhatsApp and nobody replays them. Rooted keeps their real words and makes them understandable to every generation.</p>
+   <div class="cta"><button class="btn amb" id="lStart2">Start your family →</button></div>
+   <p class="lead" style="font-size:12px;margin-top:40px">Built for ILMUcode: Jom Bina. Please leave out IC numbers, bank and health details.</p></section></section><section id="books" hidden></section><section id="home" hidden></section></main>
 <div class="stage" id="stage"><div class="shade"></div></div>
 <div class="grain" aria-hidden="true"></div>
 
@@ -29,7 +50,7 @@
   <div class="sp"></div>
   <button class="tb pri" id="bAdd">+ <span class="hide-s">Add a </span>story</button>
   <button class="tb" id="bWho">Who<span class="hide-m"> they are</span></button>
-  <button class="tb" id="bFam">Family</button>
+  <button class="tb" id="bFam">← Family</button>
   <button class="tb" id="bElder" aria-label="Elder mode">👵<span class="hide-m"> Elder mode</span></button>
   <button class="tb icon" id="bMenu" aria-label="Settings">⚙</button>
 </header>

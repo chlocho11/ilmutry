@@ -1,111 +1,173 @@
-// Rooted app shell: picks the data store, signs in, opens a family, and switches between
-// the life path, the film, the story chat, the family tree and elder mode.
-import { $, $$, esc, close, isOpen, toast } from './util.js';
-import { S, on, emit, refresh, teller, tellers, storiesOf, displayName, setTeller } from './state.js';
+import { $, $$, close, open, isOpen, toast, esc } from './util.js';
+import { S, on, emit, refresh, teller, storiesOf, displayName, setTeller } from './state.js';
 import { localStore, cloudStore } from './store.js';
 import { renderPath, initPathInput, pathKey, resetWalker } from './path.js';
-import { renderFilm, initFilmControls, stop, playFilm, credits } from './film.js';
+import { renderFilm, initFilmControls, stop, playFilm, chapterPanel } from './film.js';
 import { storyChat } from './story.js';
-import { familyPanel, filmsPanel, whoPanel, addPersonPanel } from './people.js';
+import { filmsPanel, whoPanel, editTreePerson } from './people.js';
 import { welcome, familyGate, settingsPanel } from './auth.js';
 import { enterElder, exitElder, isElder } from './elder.js';
+import { wireLanding, drawShelf, drawHome, isSample } from './library.js';
+import { startFamilySetup } from './family-setup.js';
 
-let newIds = [];
-function setView(v) {
-  S.view = v; document.body.classList.toggle('path', v === 'path');
-  $$('#seg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  if (v === 'path') { stop(); renderPath(pathHandlers, newIds); newIds = []; }
-  else { if (!teller() || !storiesOf(teller().id).length) { setView('path'); return storyChat(); } renderFilm(S.cur); }
-}
-const pathHandlers = {
-  onStop: c => { S.cur = storiesOf(teller().id).findIndex(x => x.id === c.id); setView('film'); },
-  onGap: ([a, b]) => storyChat({ gap: [a, b], question: `What happened between ${a} and ${b}? Where did ${displayName(teller())} live, and what did a normal day look like?` }),
-  onTodo: () => storyChat({ today: true }),
-  onEmpty: () => storyChat(),
+let page='landing', pageRequest=0, newIds=[], cloud=null;
+const pathHandlers={
+  onStop: c=>{S.cur=storiesOf(teller().id).findIndex(s=>s.id===c.id);chapterPanel(c,storyChat);},
+  onGap: ([a,b])=>storyChat({gap:[a,b],question:`What do you remember from ${a} to ${b}?`}),
+  onTodo:()=>storyChat({today:true}), onEmpty:()=>storyChat()
 };
-function drawAll() {
-  const p = teller();
-  $('#whoName').textContent = p ? displayName(p) : '';
-  if (!p) { $('#pin').innerHTML = ''; $('#phead').innerHTML = `<div class="kick">${esc(S.family?.name || '')}</div><h1>Whose life shall we record first?</h1>`; return; }
-  if (S.view === 'film' && storiesOf(p.id).length) renderFilm(Math.min(S.cur, storiesOf(p.id).length - 1)); else setView('path');
+function showPage(name) {
+  page=name;
+  document.body.classList.toggle('library-page',name!=='person');
+  $('#library').hidden=name==='person';
+  for(const id of ['landing','books','home'])$('#'+id).hidden=name!==id;
+  $('#library').scrollTop=0;
 }
-function banner() {
-  const b = $('#banner');
-  const parts = [];
-  if (S.store.mode === 'local') parts.push('Demo · saved on this device only');
-  if (!S.cfg.ai?.chat) parts.push('AI not connected · simple mode');
-  b.textContent = parts.join(' · '); b.hidden = !parts.length;
+function address(path) {
+  const hash='#'+path;
+  if(location.hash!==hash)history.pushState(null,'',location.pathname+location.search+hash);
 }
-
-async function openFamily(fid) {
-  S.families = await S.store.myFamilies();
-  const f = S.families.find(x => x.id === fid) || S.families[0];
-  if (!f) return familyGate();
-  S.family = f;
-  let last = {}; try { last = JSON.parse(localStorage.getItem('rooted_last') || '{}'); } catch {}
-  S.tellerId = last.family === f.id ? last.teller : null;
-  resetWalker();
+function showPerson(id, chapter) {
+  if(!S.snap?.people.some(p=>p.id===id))return;
+  stop();close();showPage('person');resetWalker();S.view='path';setTeller(id);
+  address('person/'+encodeURIComponent(S.family.id)+'/'+encodeURIComponent(id));
+  if(chapter)pathHandlers.onStop(chapter);
+}
+function setView(v) {
+  if(v!=='film' && v!=='path')return;
+  if(page!=='person'){if(!teller())return;showPerson(teller().id);}
+  if(v==='film' && !storiesOf(S.tellerId).length){setView('path');return storyChat();}
+  S.view=v;document.body.classList.toggle('path',v==='path');
+  $$('#seg button').forEach(b=>{b.classList.toggle('on',b.dataset.v===v);b.setAttribute('aria-selected',String(b.dataset.v===v));});
+  if(v==='path'){stop();renderPath(pathHandlers,newIds);newIds=[];}else renderFilm(S.cur);
+}
+function draw() {
+  if(page==='home' && S.snap)drawHome(editTreePerson,()=>editTreePerson(),showPerson);
+  if(page==='person' && teller()){
+    $('#whoName').textContent=displayName(teller());
+    setView(S.view === 'film' && storiesOf(teller().id).length ? 'film':'path');
+  }
+}
+function statusBanner() {
+  const notes=[];
+  if(S.store?.mode==='local')notes.push('Saved on this device');
+  if(!S.cfg.ai?.chat && !S.cfg.ai?.realtime)notes.push('Simple mode');
+  $('#banner').textContent=notes.join(' · ');$('#banner').hidden=!notes.length;
+}
+async function personalStore() {
+  if(cloud){S.store=cloud;S.user=await cloud.ready();}
+  else {S.store=localStore({sample:false});S.user=S.store.user();}
+  localStorage.setItem('rooted_library','personal');localStorage.removeItem('rooted_demo');statusBanner();
+}
+async function sampleStore() {
+  S.store=localStore();S.user=S.store.user();S.family=S.snap=null;S.tellerId=null;
+  localStorage.setItem('rooted_library','sample');statusBanner();
+}
+async function showBooks() {
+  const token=++pageRequest, store=S.store;
+  stop();close();
+  const families=await store.myFamilies();
+  const snapshots=await Promise.all(families.map(f=>store.load(f.id)));
+  if(token!==pageRequest || store!==S.store)return;
+  S.families=families;showPage('books');drawShelf(snapshots);address('books');
+}
+async function openFamily(id,personId) {
+  const token=++pageRequest, store=S.store;
+  const families=await store.myFamilies(), family=families.find(f=>f.id===id);
+  if(token!==pageRequest || store!==S.store)return;
+  if(!family)return showBooks();
+  stop();close();S.families=families;S.family=family;showPage('home');
+  if(S.snap?.family?.id!==id)$('#home').textContent='Opening your family book...';
   await refresh();
-  if (!tellers().length) addPersonPanel({ film: true });
-  else if (localStorage.getItem('rooted_elder')) enterElder();
-  else if (!sessionStorage.getItem('rooted_seen')) { sessionStorage.setItem('rooted_seen', '1'); opening(); }
+  if(token!==pageRequest || store!==S.store)return;
+  if(personId && S.snap.people.some(p=>p.id===personId))showPerson(personId);
+  else address('family/'+encodeURIComponent(id));
 }
-function opening() {
-  const p = teller(); if (!p) return;
-  const n = storiesOf(p.id).length;
-  import('./util.js').then(({ open }) => {
-    const pane = open(`<div class="welcome"><div class="kick">${esc(S.family.name)} · a Rooted family film</div><h2>The Life of<br>${esc(p.name)}</h2>${p.other_name ? `<p style="font:500 26px 'Noto Serif SC',serif;color:var(--amb);margin:6px 0 0">${esc(p.other_name)}</p>` : ''}
-      <p class="lead" style="max-width:540px;margin:18px auto 0">${n ? `${n} chapters${p.language ? ', told in ' + esc(p.language) : ''}, on one path from dawn to evening.` : 'No stories yet. Add the first one and watch the path grow.'}</p>
-      <div class="row" style="justify-content:center;margin-top:28px">${n ? '<button class="btn" id="o1">▶ Watch the film</button>' : ''}<button class="btn ${n ? 'ghost' : 'amb'}" id="o2">${n ? 'Walk the life path' : 'Add the first story'}</button><button class="btn ghost" id="o3">👵 Elder mode</button></div></div>`);
-    const o1 = $('#o1', pane); if (o1) o1.onclick = () => { close(); S.cur = 0; setView('film'); playFilm(); };
-    $('#o2', pane).onclick = () => { close(); if (!n) storyChat(); };
-    $('#o3', pane).onclick = () => { close(); enterElder(); };
-  });
+function landing() {++pageRequest;stop();close();showPage('landing');address('landing');}
+async function startOwn() {
+  landing();await personalStore();S.family=S.snap=null;S.tellerId=null;
+  if(!S.user)return welcome(true);
+  const books=await S.store.myFamilies();
+  if(books.length)return showBooks();
+  startFamilySetup();
 }
-
+async function readAddress() {
+  if(isElder())exitElder();close();
+  const [type, fid, pid]=location.hash.slice(1).split('/').map(decodeURIComponent);
+  if(type==='landing')return landing();
+  const chosen=localStorage.getItem('rooted_library');
+  if(!chosen && !S.user)return landing();
+  if(!S.user)return landing();
+  if(type==='family' || type==='person')return openFamily(fid,type==='person'?pid:null);
+  if(chosen || cloud && S.user)return showBooks();
+  return landing();
+}
 async function boot() {
-  initPathInput(); initFilmControls(opts => storyChat(opts));
-  try { S.cfg = await (await fetch('/api/config')).json(); } catch { S.cfg = {}; }
-  const cloud = S.cfg.supabaseUrl && S.cfg.supabaseAnonKey && window.supabase && !localStorage.getItem('rooted_demo');
-  S.store = cloud ? cloudStore(S.cfg) : localStore();
-  banner();
-  if (cloud) {
-    S.user = await S.store.ready();
-    S.store.onAuth(u => { S.user = u; if (!u) location.reload(); });
-    if (!S.user) return welcome(true);
-  } else S.user = S.store.user();
-  const fams = await S.store.myFamilies();
-  const code = new URLSearchParams(location.search).get('join');
-  if (code && cloud) return familyGate();
-  if (!fams.length) return familyGate();
-  let last = {}; try { last = JSON.parse(localStorage.getItem('rooted_last') || '{}'); } catch {}
-  await openFamily(last.family);
+  wireLanding();initPathInput();initFilmControls(opts=>{stop();storyChat(opts);});
+  try{S.cfg=await(await fetch('/api/config')).json();}catch{S.cfg={};}
+  if(S.cfg.supabaseUrl && S.cfg.supabaseAnonKey && window.supabase){
+    cloud=cloudStore(S.cfg);
+    await cloud.ready();cloud.onAuth(u=>{if(S.store===cloud){S.user=u;if(!u)landing();}});
+  }
+  const chosen=localStorage.getItem('rooted_library');
+  const join=new URLSearchParams(location.search).get('join');
+  if(chosen==='sample' && !join)await sampleStore();
+  else if(cloud){S.store=cloud;S.user=cloud.user();}
+  else{S.store=localStore({sample:false});S.user=S.store.user();}
+  statusBanner();
+  if(join && cloud){await personalStore();return S.user?familyGate():welcome(true);}
+  const returning=S.user?await S.store.myFamilies():[];
+  if(!chosen && !location.hash && !returning.length)return landing();
+  if(!chosen && (returning.length || S.user && cloud))localStorage.setItem('rooted_library','personal');
+  return readAddress();
 }
 
-/* ---------- wiring ---------- */
-on('change', drawAll);
-on('go', v => setView(v));
-on('play', () => setTimeout(playFilm, 300));
-on('add-story', () => storyChat());
-on('saved', ids => { newIds = ids; setView('path'); toast(ids.length === 1 ? 'Saved to the life path' : `${ids.length} chapters saved to the life path`); });
-on('signed-in', async () => { S.user = S.store.user(); const f = await S.store.myFamilies(); if (!f.length || new URLSearchParams(location.search).get('join')) familyGate(); else openFamily(); });
-on('family', id => openFamily(id));
-on('reload', async () => { S.families = await S.store.myFamilies(); await refresh(); });
-
-$$('#seg button').forEach(b => b.onclick = () => setView(b.dataset.v));
-$('#bAdd').onclick = () => teller() ? storyChat() : addPersonPanel({ film: true });
-$('#bWho').onclick = () => teller() && whoPanel();
-$('#bFam').onclick = familyPanel;
-$('#bFilms').onclick = () => S.family && filmsPanel();
-$('#bMenu').onclick = () => S.family && settingsPanel();
-$('#bElder').onclick = () => { if (!teller()) return toast('Start a film first'); isElder() ? exitElder() : enterElder(); };
-$('#x').onclick = close;
-addEventListener('keydown', e => {
-  if (e.key === 'Escape' && isOpen()) return close();
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || isOpen() || !$('#elder').hidden) return;
-  if (S.view === 'film') { if (e.key === 'ArrowRight') $('#next').click(); if (e.key === 'ArrowLeft') $('#prev').click(); if (e.key === ' ') { e.preventDefault(); playFilm(); } if (e.key === 'Escape') setView('path'); return; }
-  pathKey(e);
+on('change',draw);on('go',setView);on('play',()=>playFilm());on('add-story',()=>{stop();storyChat();});
+on('saved',ids=>{newIds=ids;setView('path');toast(ids.length===1?'Saved to the life path':ids.length+' chapters saved to the life path');});
+on('family',id=>openFamily(id).catch(fail));on('books',()=>showBooks().catch(fail));on('landing',landing);
+on('new-family',()=>{stop();startFamilySetup();});
+on('start-family',()=>startOwn().catch(fail));
+on('sample-library',async()=>{try{await sampleStore();await showBooks();}catch(e){fail(e);}});
+on('reset-sample',async()=>{try{await S.store.reset();await sampleStore();await showBooks();}catch(e){fail(e);}});
+on('signed-in',async()=>{S.user=S.store.user();if(new URLSearchParams(location.search).get('join'))return familyGate();if((await S.store.myFamilies()).length)await showBooks();else startFamilySetup();});
+on('joined-family',id=>openFamily(id).then(()=>settingsPanel()).catch(fail));
+on('created-family',()=>showBooks().catch(fail));
+on('reload',async()=>{if(page==='books')return showBooks();await refresh();});
+on('account',()=>{
+  if(page==='home')return settingsPanel();
+  const pane=open(`<div class="kick">Rooted · 家史</div><h2>Your account</h2><p class="lead">${isSample()?'You are exploring the sample family.':S.store.mode==='local'?'Your books are saved on this device.':esc(S.user?.email || '')}</p>
+  <div class="row">${isSample()?'<button id="own" class="btn amb">Start my own family</button>':'<button id="make" class="btn amb">New family book</button>'}${S.store.mode==='cloud'?'<button id="joinBook" class="btn ghost">Join a family</button><button id="signOut" class="btn ghost">Sign out</button>':''}</div>`);
+  const own=$('#own',pane);if(own)own.onclick=()=>{close();emit('start-family');};
+  const make=$('#make',pane);if(make)make.onclick=()=>startFamilySetup();
+  const join=$('#joinBook',pane);if(join)join.onclick=familyGate;
+  const out=$('#signOut',pane);if(out)out.onclick=async()=>{await S.store.signOut();localStorage.removeItem('rooted_library');landing();};
 });
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.view === 'path' && S.snap) renderPath(pathHandlers); }, 200); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
-boot().catch(e => { console.error(e); toast('Something went wrong loading Rooted: ' + e.message, 6000); });
+on('family-elder',()=>{
+  const candidates=[...S.snap.people].sort((a,b)=>(a.born_year||Infinity)-(b.born_year||Infinity));
+  if(!candidates.length)return toast('Add a family member first');
+  const pane=open(`<div class="kick">Elder mode</div><h2>Who is speaking?</h2><div class="list">${candidates.map(p=>`<button class="latest-item" data-elder-id="${esc(p.id)}">${esc(displayName(p))}</button>`).join('')}</div>`);
+  $$('[data-elder-id]',pane).forEach(b=>b.onclick=()=>{showPerson(b.dataset.elderId);enterElder();});
+});
+$$('#seg button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+$('#bAdd').onclick=()=>{stop();storyChat();};
+$('#bWho').onclick=()=>{stop();whoPanel();};
+$('#bFam').onclick=()=>openFamily(S.family.id).catch(fail);
+$('#bFilms').onclick=()=>{stop();filmsPanel();};
+$('#bMenu').onclick=()=>{stop();settingsPanel();};
+$('#bElder').onclick=()=>{stop();isElder()?exitElder():enterElder();};
+$('#x').onclick=close;
+addEventListener('popstate',()=>readAddress().catch(fail));
+addEventListener('keydown',e=>{
+  if(e.defaultPrevented)return;
+  if(e.key==='Escape' && isOpen())return $('#x').click();
+  if(page!=='person'||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||isOpen()||!$('#elder').hidden)return;
+  if(S.view==='film'){
+    if(e.key==='ArrowRight')$('#next').click();if(e.key==='ArrowLeft')$('#prev').click();
+    if(e.key===' '){e.preventDefault();playFilm();}if(e.key==='Escape')setView('path');
+  } else pathKey(e);
+});
+let resizeTimer;addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(page==='person'&&S.view==='path'&&S.snap)renderPath(pathHandlers);},200);});
+function fail(e){console.error(e);toast(e.message || 'Could not open this book. Please try again.',5000);}
+if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+boot().catch(fail);
+
