@@ -80,5 +80,28 @@ try {
   await page.click('#retryChapter');await page.waitForSelector('#ov.on',{state:'hidden'});
   assert.equal(await page.evaluate(async()=>(await S.store.load(S.family.id)).stories.filter(s=>s.status==='draft').length),1);
   assert.equal(await page.evaluate(async()=>(await S.store.load(S.family.id)).stories.find(s=>s.status==='draft').recording_paths.length),1);
+  const retry=await page.evaluate(async()=>{
+    const {commit}=await import('/js/story.js'),{makeSession}=await import('/js/conversation.js');
+    const p=S.snap.people.find(p=>p.id===S.tellerId);
+    const session=makeSession({familyId:S.family.id,person:p});
+    const ctx={session,journal:{flush:async()=>{},forget(){}}};
+    const item={title:'The book stall',year:1964,_k:0,original:'I sold books.'};
+    const relative={key:'aunt',name:'Test Book Aunt',mention:'my aunt',action:'new',chapters:new Set([0])};
+    const dropped={key:'x',name:'Test Excluded Person',action:'new',chapters:new Set([1])};
+    const req={ctx,items:[item],ppl:[relative,dropped],traits:[{en:'Patient',chapterRef:item}]};
+    const save=S.store.saveConversationChapters,link=S.store.link;
+    S.store.saveConversationChapters=async()=>{throw Error('core failed');};
+    try{await commit(req);}catch{}
+    const before=(await S.store.load(S.family.id)).people.filter(p=>p.name==='Test Book Aunt').length;
+    let writes=0;S.store.saveConversationChapters=async body=>{writes++;return save(body);};
+    S.store.link=async()=>{throw Error('link failed');};
+    try{await commit(req);}catch{}
+    S.store.link=link;await commit(req);
+    const snap=await S.store.load(S.family.id);S.store.saveConversationChapters=save;
+    return {before,writes,people:snap.people.filter(p=>p.name==='Test Book Aunt').length,
+      dropped:snap.people.filter(p=>p.name==='Test Excluded Person').length,traits:snap.traits.filter(t=>t.story_id===item._id).length,
+      stories:snap.stories.filter(s=>s.id===item._id).length,links:snap.links.filter(l=>l.story_id===item._id).length};
+  });
+  assert.deepEqual(retry,{before:0,writes:1,people:1,dropped:0,traits:1,stories:1,links:1});
   assert.deepEqual(errors,[]);console.log('PASS: sample resume, interruption, same-chapter save, appended clip, live Elder consent, failed save and retry');
 } finally {await browser.close();}
