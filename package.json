@@ -1,0 +1,13 @@
+{
+  "name": "rooted",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rooted - an AI family historian that turns a grandparent's stories into a family film",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

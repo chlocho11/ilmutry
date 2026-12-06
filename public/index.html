@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0c0a">
+<meta name="description" content="Rooted turns a grandparent's stories into a family film, in their own words and voice.">
+<title>Rooted - Family Film</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="path">
+<div class="stage" id="stage"><div class="shade"></div></div>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="pathv" id="pathv"><div class="pin" id="pin"></div></div>
+<div class="phead" id="phead"></div>
+<div class="phint" id="phint"></div>
+
+<header class="top" id="top">
+  <button class="brand" id="bFilms" aria-label="Choose whose life story">Rooted <span class="who" id="whoName"></span> <span aria-hidden="true">▾</span></button>
+  <div class="seg" id="seg" role="tablist"><button data-v="path" class="on" role="tab">Life path</button><button data-v="film" role="tab">Film</button></div>
+  <div class="sp"></div>
+  <button class="tb pri" id="bAdd">+ <span class="hide-s">Add a </span>story</button>
+  <button class="tb" id="bWho">Who<span class="hide-m"> they are</span></button>
+  <button class="tb" id="bFam">Family</button>
+  <button class="tb" id="bElder" aria-label="Elder mode">👵<span class="hide-m"> Elder mode</span></button>
+  <button class="tb icon" id="bMenu" aria-label="Settings">⚙</button>
+</header>
+
+<div class="head" id="head"></div>
+<div class="subs" id="subs"></div>
+<div class="bar" id="bar">
+  <div class="player">
+    <button class="pb" id="play" aria-label="Play">▶</button>
+    <div class="wave" id="wave" aria-label="Their voice"></div>
+    <span class="time" id="time">0:00</span>
+    <div class="lang" id="lang"><button data-l="en" class="on">EN</button><button data-l="ms">BM</button><button data-l="none">原文</button></div>
+    <button class="tb" id="bMore">More ⋯</button>
+  </div>
+  <div class="tline"><button class="nav" id="prev" aria-label="Previous chapter">‹</button><div class="track" id="track"></div><button class="nav" id="next" aria-label="Next chapter">›</button></div>
+  <div class="note" id="note"></div>
+</div>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><button class="x" id="x" aria-label="Close">✕</button><div class="pane" id="pane"></div></div>
+<div class="elder" id="elder" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="banner" id="banner" hidden></div>
+
+<script src="/vendor/supabase.js" defer></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rooted - Family Film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, tender, cinematic - a documentary about one ordinary, remarkable life
+   IDEA: a life is a path from dawn to night; every story becomes a stop on it, and each stop plays as a film scene
+   PICTURE: dark cinematic road with the sky shifting with age (dawn = childhood, night = later years); sepia scenes with grain
+   COLOUR and TYPE: near-black, warm ivory text, amber accent; Cormorant Garamond titles, Noto Serif SC for their words, Inter for UI
+   LAYOUT: two views - Life path (scrolling road) and Film (full-bleed scene, subtitles, player) */
+:root{--bg:#0e0c0a;--ink:#efe6d6;--dim:#a89a86;--amb:#d9a35b;--line:rgba(239,230,214,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+select{font:inherit;color:var(--ink);background:#1a1613;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.stage{position:fixed;inset:0;overflow:hidden}
+.scene{position:absolute;inset:-6%;opacity:0;transition:opacity 1.2s ease}
+.scene.on{opacity:1}
+.scene svg,.scene img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.55) contrast(1.05) brightness(.82) saturate(.8)}
+.scene.on svg,.scene.on img{animation:kb 22s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1) translate(0,0)}to{transform:scale(1.12) translate(-2.5%,-1.5%)}}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(14,12,10,.7) 0%,rgba(14,12,10,.05) 30%,rgba(14,12,10,.15) 55%,rgba(14,12,10,.92) 100%),radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.55))}
+.grain{position:fixed;inset:-50%;pointer-events:none;opacity:.13;mix-blend-mode:overlay;animation:gr 1s steps(6) infinite;z-index:6;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}}
+
+.top{position:fixed;top:max(16px,env(safe-area-inset-top));left:max(20px,4vw);right:max(20px,4vw);display:flex;align-items:center;gap:10px;z-index:8}
+.brand{font:600 22px "Cormorant Garamond",serif;letter-spacing:.02em;white-space:nowrap}.brand small{font:400 13px Inter;color:var(--dim);margin-left:8px}
+.sp{flex:1}
+.tb{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;background:rgba(14,12,10,.5);backdrop-filter:blur(6px);white-space:nowrap}
+.tb:hover,.tb:focus-visible{border-color:var(--amb);outline:none}
+.tb.pri{background:var(--amb);color:var(--bg);border-color:var(--amb);font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:rgba(14,12,10,.5)}
+.seg button{padding:8px 14px;font-size:14px;white-space:nowrap}.seg button.on{background:var(--ink);color:var(--bg)}
+.head{position:fixed;left:max(20px,6vw);top:clamp(80px,14vh,150px);z-index:4;max-width:min(760px,88vw)}
+.kick{font-size:13px;letter-spacing:.16em;color:var(--amb);text-transform:uppercase}
+.title{font:500 clamp(40px,7vw,84px)/1 "Cormorant Garamond",serif;margin:10px 0 0;text-wrap:balance}
+.place{font:italic 500 clamp(18px,2.2vw,24px) "Cormorant Garamond",serif;color:var(--dim);margin-top:10px}
+.subs{position:fixed;left:50%;transform:translateX(-50%);bottom:clamp(150px,22vh,200px);width:min(880px,90vw);text-align:center;z-index:4}
+.orig{font:500 clamp(20px,2.6vw,30px)/1.6 "Noto Serif SC",serif;text-shadow:0 2px 18px rgba(0,0,0,.8)}
+.tr{font:italic 500 clamp(18px,2.2vw,24px)/1.45 "Cormorant Garamond",serif;color:#e9d9bd;margin-top:10px;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.speaker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.fade{animation:fd 1s ease both}@keyframes fd{from{opacity:0;transform:translateY(8px)}}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:14px max(20px,4vw) max(16px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(14,12,10,.9) 40%)}
+.player{display:flex;align-items:center;gap:14px}
+.pb{width:52px;height:52px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:20px;flex:none;display:grid;place-items:center}
+.pb:focus-visible{outline:3px solid var(--amb);outline-offset:3px}
+.wave{flex:1;height:44px;display:flex;align-items:center;gap:3px;cursor:pointer}
+.wave i{flex:1;background:var(--line);border-radius:2px;min-width:2px;transition:background .2s}
+.wave i.p{background:var(--amb)}
+.time{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{padding:6px 10px;font-size:13px}.lang button.on{background:var(--ink);color:var(--bg)}
+.tline{display:flex;align-items:center;gap:8px;margin-top:12px}
+.nav{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);flex:none;font-size:18px}
+.track{flex:1;display:flex;position:relative;align-items:center;overflow-x:auto;scrollbar-width:none}
+.track::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--line)}
+.yr{position:relative;flex:1;min-width:64px;padding:16px 0 0;font-size:13px;color:var(--dim);text-align:center}
+.yr::before{content:"";position:absolute;top:2px;left:50%;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--bg);border:1px solid var(--dim)}
+.yr.on{color:var(--ink)}.yr.on::before{background:var(--amb);border-color:var(--amb);box-shadow:0 0 12px var(--amb)}
+.note{font-size:12px;color:var(--dim);margin-top:8px;text-align:center}
+body.path .head,body.path .subs,body.path .bar,body:not(.path) .phead,body:not(.path) .phint{display:none}
+
+/* ---------- life path ---------- */
+.pathv{position:fixed;inset:0;z-index:3;overflow-x:auto;overflow-y:hidden;background:var(--bg);display:none;scrollbar-width:thin;scrollbar-color:#3a322a transparent;cursor:grab}
+body.path .pathv{display:block}
+.pin{position:relative;height:100%}
+.pin svg.bgsv{position:absolute;inset:0;height:100%;display:block}
+.phead{position:fixed;left:max(20px,6vw);top:clamp(74px,12vh,130px);z-index:4;pointer-events:none;max-width:88vw}
+.phead h1{font:500 clamp(38px,6vw,72px)/1 "Cormorant Garamond",serif;margin:8px 0 6px}
+.phead p{margin:0;color:var(--dim);font:italic 500 clamp(17px,2vw,22px) "Cormorant Garamond",serif}
+.stop{position:absolute;transform:translate(-50%,0);width:200px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.stop .dot{position:absolute;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--bg);border:2px solid var(--amb)}
+.stop.up{flex-direction:column-reverse}
+.vig{width:var(--vs);height:var(--vs);border-radius:50%;overflow:hidden;border:1px solid rgba(217,163,91,.55);box-shadow:0 10px 40px rgba(0,0,0,.6);transition:transform .35s,box-shadow .35s;position:relative;background:#211c17}
+.vig svg,.vig img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.55) contrast(1.05) brightness(.8) saturate(.8)}
+.stop:hover .vig,.stop:focus-visible .vig,.stop.sel .vig{transform:scale(1.07);box-shadow:0 0 0 3px rgba(217,163,91,.5),0 10px 40px rgba(0,0,0,.6)}
+.stop:focus-visible{outline:none}
+.stop .y{font-size:13px;letter-spacing:.14em;color:var(--amb)}
+.stop .t{font:500 21px/1.15 "Cormorant Garamond",serif;text-wrap:balance;text-shadow:0 2px 12px #000}
+.stop .e{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.stop.gap .vig{border:1px dashed var(--dim);display:grid;place-items:center;background:rgba(14,12,10,.5);font:500 44px "Cormorant Garamond",serif;color:var(--dim)}
+.stop.gap .t{color:var(--dim);font-style:italic}
+.stop.gap .ask{font-size:13px;color:var(--amb);text-decoration:underline;text-underline-offset:3px}
+.stop.new .vig{animation:glow 2.2s ease-in-out 3}@keyframes glow{50%{box-shadow:0 0 0 6px rgba(217,163,91,.6),0 0 60px rgba(217,163,91,.7)}}
+.walker{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ffe2ae;box-shadow:0 0 18px 6px rgba(255,210,140,.75);pointer-events:none;z-index:2}
+.phint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;font-size:13px;color:var(--dim);z-index:4;pointer-events:none}
+
+/* ---------- panels ---------- */
+.ov{position:fixed;inset:0;z-index:20;background:rgba(8,7,6,.82);backdrop-filter:blur(6px);display:none;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 18px 60px}
+.ov.on{display:block;animation:fd .4s ease}
+.pane{max-width:760px;margin:0 auto}
+.pane h2{font:500 clamp(34px,5vw,52px)/1.05 "Cormorant Garamond",serif;margin:8px 0 6px}
+.pane .lead{color:var(--dim);font-size:15px}
+.x{position:fixed;top:max(16px,env(safe-area-inset-top));right:18px;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);font-size:18px;background:rgba(14,12,10,.6);z-index:2}
+.trait{border-top:1px solid var(--line);padding:18px 0;display:grid;grid-template-columns:120px 1fr;gap:18px}
+.trait .zh{font:700 40px/1 "Noto Serif SC",serif;color:var(--amb)}.trait .en{font:italic 500 20px "Cormorant Garamond",serif;margin-top:6px}
+.trait p{margin:0 0 6px}.trait small{color:var(--dim)}
+.src{color:var(--amb);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.gen{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0;position:relative}
+.per{border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:130px;text-align:center}
+.per b{display:block;font:600 19px "Cormorant Garamond",serif}.per span{font:500 15px "Noto Serif SC",serif;color:var(--amb)}.per small{display:block;color:var(--dim);font-size:12px}
+.per.her{border-color:var(--amb);box-shadow:0 0 24px rgba(217,163,91,.25)}
+.glab{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);text-align:center}
+.mem{border-left:2px solid var(--amb);padding:4px 0 4px 14px;margin:14px 0}.mem q{font:italic 500 19px "Cormorant Garamond",serif}.mem small{display:block;color:var(--dim);margin-top:4px}
+.fld{display:grid;gap:8px;margin-top:12px}
+.fld label.l{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+textarea,input[type=text],input[type=number]{font:inherit;font-size:16px;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink)}
+textarea{min-height:110px;resize:vertical}textarea:focus,input:focus{outline:none;border-color:var(--amb)}
+textarea.big{min-height:220px;font:500 17px/1.6 "Noto Serif SC",Inter,serif}
+.btn{border-radius:999px;padding:11px 20px;font-weight:600;background:var(--ink);color:var(--bg)}.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.amb{background:var(--amb)}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.q{font:500 clamp(22px,3vw,30px)/1.25 "Cormorant Garamond",serif;border-left:2px solid var(--amb);padding-left:16px;margin:16px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button,.chips span{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}.chips button.on{border-color:var(--amb);color:var(--amb)}
+.credits{text-align:center;padding-top:40vh}
+.credits.roll{animation:roll 34s linear forwards}@keyframes roll{to{transform:translateY(-120%)}}
+.credits h3{font:500 15px Inter;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin:38px 0 8px}
+.credits p{font:500 28px/1.3 "Cormorant Garamond",serif;margin:0}.credits .zh{font:500 22px "Noto Serif SC",serif;color:var(--amb)}
+.steps{display:flex;gap:6px;margin:4px 0 8px}.steps i{flex:1;height:3px;border-radius:2px;background:var(--line)}.steps i.on{background:var(--amb)}
+.card{border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;display:grid;grid-template-columns:110px 1fr;gap:16px;background:rgba(255,255,255,.02)}
+.card.off{opacity:.4}
+.card .vig{--vs:110px}
+.card .g2{display:grid;grid-template-columns:110px 1fr;gap:8px}
+.card input,.card textarea,.card select{font-size:15px;padding:8px 10px}
+.card textarea{min-height:60px}
+.card .sum{font:italic 500 18px "Cormorant Garamond",serif;color:#e9d9bd}
+.card .meta{font-size:12px;color:var(--dim)}
+.tag{display:inline-block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--dim)}
+.tag.ai{color:var(--amb);border-color:rgba(217,163,91,.5)}
+.load{display:flex;gap:14px;align-items:center;margin:30px 0;font:italic 500 22px "Cormorant Garamond",serif}
+.load i{width:10px;height:10px;border-radius:50%;background:var(--amb);animation:pu 1s ease-in-out infinite}.load i:nth-child(2){animation-delay:.15s}.load i:nth-child(3){animation-delay:.3s}
+@keyframes pu{50%{opacity:.2;transform:scale(.6)}}
+.mic.on{border-color:#e07a5f;color:#ffb39e}
+.chat{display:flex;flex-direction:column;gap:12px;margin:18px 0 8px}
+.msg{max-width:86%;padding:12px 16px;border-radius:18px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;animation:fd .4s ease both}
+.msg.ai{align-self:flex-start;background:rgba(217,163,91,.12);border:1px solid rgba(217,163,91,.35);border-bottom-left-radius:6px;font:500 20px/1.4 "Cormorant Garamond",serif}
+.msg.me{align-self:flex-end;background:rgba(239,230,214,.08);border:1px solid var(--line);border-bottom-right-radius:6px;font-family:"Noto Serif SC",Inter,serif}
+.msg.end{border-color:var(--amb);background:rgba(217,163,91,.2)}
+.typing{display:inline-flex;gap:6px}.typing i{width:8px;height:8px;border-radius:50%;background:var(--amb);animation:pu 1s ease-in-out infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+.composer{position:sticky;bottom:-60px;background:linear-gradient(transparent,var(--bg) 18%);padding:14px 0 18px}
+.composer .box{display:flex;gap:8px;align-items:flex-end}
+.composer textarea{min-height:52px;max-height:180px;flex:1;font-family:"Noto Serif SC",Inter,serif}
+.rbtn{width:50px;height:50px;border-radius:50%;flex:none;border:1px solid var(--line);font-size:19px;display:grid;place-items:center;background:rgba(255,255,255,.04)}
+.rbtn.on{background:#e07a5f;border-color:#e07a5f;color:#fff}.rbtn.send{background:var(--amb);color:var(--bg);border-color:var(--amb)}
+.got{font-size:13px;color:var(--dim);border:1px dashed var(--line);border-radius:12px;padding:8px 12px;margin-top:4px}
+.toggle{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px}.toggle.on{border-color:var(--amb);color:var(--amb)}
+.posted{display:grid;grid-template-columns:96px 1fr;gap:14px;border-top:1px solid var(--line);padding:16px 0}.posted .vig{--vs:96px}
+.posted .y{font-size:12px;letter-spacing:.14em;color:var(--amb)}.posted b{font:500 24px/1.15 "Cormorant Garamond",serif;display:block}
+.posted .sumq{font:italic 500 18px "Cormorant Garamond",serif;color:#e9d9bd;margin-top:6px}.posted .oq{font-family:"Noto Serif SC",serif;color:var(--dim);font-size:14px;margin-top:6px}
+.fl{border-top:1px solid var(--line);padding:14px 0;display:flex;align-items:center;gap:14px}
+/* landing + family home */
+.landing,.home{position:fixed;inset:0;z-index:7;overflow-y:auto;overflow-x:hidden;display:none;background:var(--bg)}
+body.v-landing #landing,body.v-home #home{display:block}
+body.v-landing .top,body.v-landing .phead,body.v-landing .phint,body.v-landing .pathv,body.v-home .phead,body.v-home .phint,body.v-home .pathv,body.v-home #seg,body.v-home #bWho,body.v-home #bHome,body.v-home #bAdd{display:none}
+body.v-landing .head,body.v-landing .subs,body.v-landing .bar,body.v-home .head,body.v-home .subs,body.v-home .bar{display:none}
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:90px max(24px,7vw) 60px;overflow:hidden}
+.hero svg.bg{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.hero>*:not(svg){position:relative;z-index:1}
+.hero h1{font:500 clamp(48px,9vw,112px)/.95 "Cormorant Garamond",serif;margin:14px 0 18px;max-width:900px;text-wrap:balance}
+.hero p.sub{font:italic 500 clamp(19px,2.4vw,27px)/1.45 "Cormorant Garamond",serif;color:#e9d9bd;max-width:640px;margin:0}
+.hero .langs{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}.hero .langs span{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--dim);background:rgba(14,12,10,.4)}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+.sec{padding:70px max(24px,7vw);border-top:1px solid var(--line);max-width:1200px;margin:0 auto}
+.sec h2{font:500 clamp(32px,4.5vw,52px)/1.05 "Cormorant Garamond",serif;margin:8px 0 14px}
+.steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}
+.st3{border:1px solid var(--line);border-radius:20px;padding:22px;background:rgba(255,255,255,.02)}
+.st3 .n{font:500 44px "Cormorant Garamond",serif;color:var(--amb)}.st3 b{font:600 24px/1.15 "Cormorant Garamond",serif;display:block;margin:4px 0 8px}.st3 p{margin:0;color:var(--dim);font-size:15px}
+.st3 .demo{margin-top:14px;font-size:14px;border-left:2px solid var(--amb);padding-left:10px;color:#e9d9bd;font-family:"Noto Serif SC",Inter,serif}
+.homein{max-width:1100px;margin:0 auto;padding:96px max(20px,5vw) 80px}
+.homein h1{font:500 clamp(40px,6vw,72px)/1 "Cormorant Garamond",serif;margin:8px 0 8px}
+.genrow{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin:10px 0 6px;position:relative}
+.genlab{text-align:center;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);margin-top:26px}
+.genline{width:1px;height:26px;background:var(--line);margin:6px auto 0}
+.pc{width:190px;border:1px solid var(--line);border-radius:22px;padding:16px 14px;text-align:center;background:rgba(255,255,255,.025);transition:transform .25s,border-color .25s;position:relative}
+.pc:hover,.pc:focus-visible{transform:translateY(-3px);border-color:var(--amb);outline:none}
+.pc .face{width:92px;height:92px;border-radius:50%;margin:0 auto 10px;overflow:hidden;border:1px solid rgba(217,163,91,.5);display:grid;place-items:center;background:#211c17;font:600 34px "Cormorant Garamond",serif;color:var(--amb)}
+.pc .face svg{width:100%;height:100%;filter:sepia(.55) brightness(.8)}
+.pc b{display:block;font:600 22px/1.1 "Cormorant Garamond",serif}.pc .zh{font:500 14px "Noto Serif SC",serif;color:var(--amb)}
+.pc small{display:block;color:var(--dim);font-size:12px;margin-top:4px}
+.pc .cnt{display:inline-block;margin-top:8px;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.pc.me{border-color:var(--amb);box-shadow:0 0 30px rgba(217,163,91,.18)}.pc.me::before{content:"Your page";position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:var(--amb);color:var(--bg);font-size:11px;font-weight:600;letter-spacing:.08em;padding:2px 10px;border-radius:999px}
+.pcw{position:relative;width:190px}.pcw .pc{width:100%;height:100%}
+.pedit{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:rgba(14,12,10,.7);font-size:14px;color:var(--dim)}.pedit:hover{color:var(--amb);border-color:var(--amb)}
+.pc.add{display:grid;place-items:center;border-style:dashed;color:var(--dim);min-height:210px;font-size:15px}
+.feed{margin-top:40px}.feed .fi{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding:12px 0;cursor:pointer}
+.feed .fi .vig{--vs:56px}.feed .fi b{font:600 19px "Cormorant Garamond",serif}.feed .fi small{display:block;color:var(--dim);font-size:12px}
+.visit{position:fixed;left:50%;transform:translateX(-50%);bottom:max(46px,calc(env(safe-area-inset-bottom) + 40px));z-index:4;font-size:13px;color:#e9d9bd;background:rgba(14,12,10,.75);border:1px solid rgba(217,163,91,.4);border-radius:999px;padding:6px 14px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+body:not(.path) .visit,body.v-home .visit,body.v-landing .visit{display:none}
+/* voice-first talk: one orb, like a voice call */
+.orbwrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:62vh;text-align:center;gap:18px}
+.orb{width:min(56vw,220px);height:min(56vw,220px);border-radius:50%;position:relative;background:radial-gradient(circle at 38% 32%,#fff3dc 0%,#f0c27f 26%,#c9873d 58%,#5a3417 100%);box-shadow:0 0 80px rgba(217,163,91,.35),inset -18px -22px 40px rgba(0,0,0,.35);animation:breathe 3.4s ease-in-out infinite;cursor:pointer;transition:filter .4s}
+.orb::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:1px solid rgba(217,163,91,.25);animation:ring 3.4s ease-in-out infinite}
+.orb.speaking{animation:talk .42s ease-in-out infinite alternate}
+.orb.listening{background:radial-gradient(circle at 38% 32%,#fff0ea 0%,#f6a58c 26%,#d4573c 60%,#5a1f12 100%);box-shadow:0 0 90px rgba(224,122,95,.45),inset -18px -22px 40px rgba(0,0,0,.35);animation:listen 1.2s ease-in-out infinite}
+.orb.listening.bump{transform:scale(1.07)}
+.orb.thinking,.orb.analysing{animation:think 2.4s linear infinite;filter:saturate(.7) brightness(.9)}
+@keyframes breathe{50%{transform:scale(1.04)}}@keyframes ring{50%{transform:scale(1.06);opacity:.4}}
+@keyframes talk{from{transform:scale(1)}to{transform:scale(1.09)}}@keyframes listen{50%{transform:scale(1.05)}}
+@keyframes think{0%{transform:rotate(0) scale(.96)}50%{transform:rotate(180deg) scale(1.02)}100%{transform:rotate(360deg) scale(.96)}}
+.orbstate{font:italic 500 24px "Cormorant Garamond",serif;color:#e9d9bd;min-height:1.3em}
+.orbcap{max-width:560px;color:var(--dim);font-size:15px;min-height:1.4em;font-family:"Noto Serif SC",Inter,serif}
+.orbtools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.orbtools button{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--dim)}
+.sumcard{border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;display:grid;grid-template-columns:96px 1fr;gap:14px;background:rgba(255,255,255,.02)}.sumcard .vig{--vs:96px}
+.sumcard .g2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px}.sumcard input,.sumcard textarea{font-size:15px;padding:8px 10px}.sumcard textarea{min-height:90px;font:italic 500 18px "Cormorant Garamond",serif}
+/* voice-first talk */
+.talkbar{display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:6px}
+.bigmic{width:86px;height:86px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#f0c27f,#c98a3f);color:#1a1209;font-size:32px;box-shadow:0 0 0 10px rgba(217,163,91,.12),0 12px 40px rgba(0,0,0,.5);display:grid;place-items:center}
+.bigmic.on{background:radial-gradient(circle at 50% 35%,#ff9f86,#d9583f);animation:bp 1.3s ease-in-out infinite}@keyframes bp{50%{box-shadow:0 0 0 18px rgba(224,122,95,.22),0 12px 40px rgba(0,0,0,.5)}}
+.bigmic:disabled{opacity:.5}
+.heard{font-family:"Noto Serif SC",Inter,serif;color:#e9d9bd;min-height:1.4em;text-align:center;max-width:600px}
+.langchips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 4px}.langchips button{border:1px solid rgba(217,163,91,.45);border-radius:999px;padding:8px 14px;font-size:15px;background:rgba(217,163,91,.08)}
+.langchips button:hover{background:rgba(217,163,91,.2)}
+.fl b{font:600 22px "Cormorant Garamond",serif}.fl small{color:var(--dim);display:block}
+.fl.on b{color:var(--amb)}
+@media(max-width:700px){.sumcard{grid-template-columns:1fr}.sumcard .vig{display:none}.steps3{grid-template-columns:1fr}.pcw{width:calc(50% - 10px)}.pc{padding:14px 8px}.pc .face{width:72px;height:72px}.hero{padding-top:70px}.visit{font-size:12px;bottom:calc(76px + env(safe-area-inset-bottom))}.msg{max-width:94%}.posted{grid-template-columns:1fr}.posted .vig{display:none}.top{gap:6px;left:12px;right:12px}.top .tb,.seg button{padding:6px 9px;font-size:12px}.brand{display:none}.time{display:none}.player{flex-wrap:wrap;gap:10px}.wave{order:3;flex-basis:100%;height:34px}.subs{bottom:235px}.lang{margin-left:auto}
+ .trait{grid-template-columns:1fr;gap:6px}.card{grid-template-columns:1fr}.card .vig{display:none}.stop{width:160px}.stop .t{font-size:18px}.hide-s{display:none}}
+</style>
+</head>
+<body class="v-landing">
+<div class="stage" id="stage"><div class="shade"></div></div>
+<div class="grain"></div>
+<div class="pathv" id="pathv"><div class="pin" id="pin"></div></div>
+<div class="phead" id="phead"></div>
+<div class="phint" id="phint">Click a stop to watch that part of the film · drag or scroll to walk the path</div>
+<div class="visit" id="visit" hidden></div>
+<div class="landing" id="landing"></div>
+<div class="home" id="home"></div>
+
+<div class="top">
+  <button class="brand" id="bBrand" aria-label="About Rooted">Rooted <small>家史</small></button>
+  <button class="tb" id="bHome">← Family</button>
+  <div class="seg" id="seg"><button data-v="path" class="on">Life path</button><button data-v="film">Film</button></div>
+  <div class="sp"></div>
+  <button class="tb pri" id="bAdd">+ Add a story</button>
+  <button class="tb" id="bWho">Who<span class="hide-s"> they are</span></button><button class="tb" id="bFam">Tree</button>
+</div>
+<div class="head" id="head"></div>
+<div class="subs" id="subs"></div>
+<div class="bar">
+  <div class="player">
+    <button class="pb" id="play" aria-label="Play">▶</button>
+    <div class="wave" id="wave" aria-label="Their voice"></div>
+    <span class="time" id="time">0:00</span>
+    <div class="lang" id="lang"><button data-l="en" class="on">EN</button><button data-l="ms">BM</button><button data-l="none">原文</button></div>
+    <button class="tb" id="bMore">More ⋯</button>
+  </div>
+  <div class="tline"><button class="nav" id="prev" aria-label="Previous chapter">‹</button><div class="track" id="track"></div><button class="nav" id="next" aria-label="Next chapter">›</button></div>
+  <div class="note" id="note"></div>
+</div>
+<div class="ov" id="ov"><button class="x" id="x" aria-label="Close">✕</button><div class="pane" id="pane"></div></div>
+<script>
+{
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sky=(a,b)=>`<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/>`;
+const palm=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})" fill="#2a241d"><path d="M0 0 C 10 -120, 30 -240, 20 -330" stroke="#2a241d" stroke-width="16" fill="none"/>${[0,1,2,3,4,5].map(i=>`<path d="M20 -330 q ${-160+i*64} ${-60+Math.abs(i-2.5)*30} ${-200+i*80} ${40+Math.abs(i-2.5)*25}" stroke="#2a241d" stroke-width="10" fill="none"/>`).join('')}</g>`;
+const SC={
+ kampung:`${sky('#cdbb9c','#8d7a5f')}<rect y="640" width="1600" height="260" fill="#5d5141"/>${palm(180,700,1.1)}${palm(1380,690,1)}
+  <g fill="#3b3128">${[520,620,980,1080].map(x=>`<rect x="${x}" y="520" width="14" height="150"/>`).join('')}<rect x="480" y="360" width="640" height="190"/></g>
+  <path d="M430 380 L800 230 L1170 380 Z" fill="#6b6256"/><g fill="#211b16"><rect x="560" y="410" width="90" height="100"/><rect x="950" y="410" width="90" height="100"/></g>
+  <g stroke="#3b3128" stroke-width="10">${[0,1,2,3,4].map(i=>`<line x1="${720+i*14}" y1="${560+i*28}" x2="${840+i*14}" y2="${560+i*28}"/>`).join('')}</g>
+  <g stroke="#e9dfcc" stroke-opacity=".35" stroke-width="2">${Array.from({length:70},(_,i)=>`<line x1="${(i*97)%1600}" y1="${(i*53)%600}" x2="${(i*97)%1600-12}" y2="${(i*53)%600+40}"/>`).join('')}</g>`,
+ school:`${sky('#e3d6bd','#a8977a')}<rect y="600" width="1600" height="300" fill="#6d604e"/><path d="M0 760 Q 800 620 1600 700 L1600 900 L0 900Z" fill="#8a7a62"/>
+  <rect x="820" y="330" width="620" height="270" fill="#d8ccb4"/><rect x="800" y="300" width="660" height="40" fill="#4a4034"/>${[0,1,2,3,4].map(i=>`<rect x="${860+i*115}" y="390" width="70" height="80" fill="#3b3128"/>`).join('')}
+  <rect x="1480" y="200" width="8" height="400" fill="#3b3128"/><rect x="1488" y="205" width="90" height="56" fill="#5b4e3f"/>
+  <g transform="translate(420 560)" fill="#2a241d"><circle cx="0" cy="0" r="22"/><rect x="-20" y="22" width="40" height="70" rx="12"/><rect x="-18" y="90" width="12" height="60"/><rect x="6" y="90" width="12" height="60"/><rect x="18" y="30" width="34" height="40" rx="6"/></g>
+  <circle cx="300" cy="200" r="70" fill="#f3e9d3" opacity=".7"/>`,
+ stall:`${sky('#d9cbb0','#9c8a6d')}<rect y="620" width="1600" height="280" fill="#5f5243"/>${[0,1,2].map(i=>`<g transform="translate(${180+i*480} 0)"><path d="M0 380 L360 380 L330 300 L30 300Z" fill="${['#7a5a46','#5f4e3e','#6e5a49'][i]}"/><rect x="30" y="380" width="8" height="260" fill="#2a241d"/><rect x="322" y="380" width="8" height="260" fill="#2a241d"/><rect x="40" y="520" width="280" height="24" fill="#3b3128"/>${[0,1,2,3,4,5].map(k=>`<circle cx="${70+k*45}" cy="505" r="16" fill="#b8a68a"/>`).join('')}</g>`).join('')}
+  ${[300,760,1240].map((x,i)=>`<g transform="translate(${x} 600)" fill="#231d18"><circle cx="0" cy="-130" r="20"/><rect x="-24" y="-110" width="48" height="80" rx="14"/><rect x="-18" y="-32" width="14" height="40"/><rect x="4" y="-32" width="14" height="40"/></g>`).join('')}`,
+ shophouse:`${sky('#c9b493','#8a7556')}<rect y="680" width="1600" height="220" fill="#4f4436"/>${[0,1,2,3].map(i=>`<g transform="translate(${80+i*370} 0)"><rect x="0" y="260" width="350" height="420" fill="${['#8a7863','#7a6a57','#94826b','#806e5a'][i]}"/><rect x="0" y="440" width="350" height="20" fill="#3b3128"/>${[0,1].map(k=>`<path d="M${60+k*150} 400 v-80 a40 40 0 0 1 80 0 v80z" fill="#2c251f"/>`).join('')}<rect x="40" y="500" width="270" height="180" fill="#2c251f"/></g>`).join('')}
+  ${[260,560,980,1280].map(x=>`<g><line x1="${x}" y1="440" x2="${x}" y2="470" stroke="#2a241d" stroke-width="3"/><ellipse cx="${x}" cy="500" rx="26" ry="32" fill="#c9774f"/></g>`).join('')}
+  <rect x="660" y="300" width="160" height="90" fill="#a14b33"/><text x="740" y="372" font-size="74" text-anchor="middle" fill="#e8c77a" font-family="Noto Serif SC,serif">囍</text>`,
+ bus:`${sky('#ddcfb4','#a39276')}<g fill="#7b6d5b">${[0,1,2,3,4,5,6].map(i=>`<rect x="${80+i*220}" y="${260+(i%3)*50}" width="${150+(i%2)*40}" height="${400-(i%3)*50}"/>`).join('')}</g><rect y="660" width="1600" height="240" fill="#4a4034"/><rect y="760" width="1600" height="10" fill="#8a7a62"/>
+  <g transform="translate(520 470)"><rect width="560" height="210" rx="30" fill="#5a5245"/><rect y="150" width="560" height="22" fill="#cfc2a8"/>${[0,1,2,3,4].map(i=>`<rect x="${40+i*100}" y="35" width="74" height="70" rx="8" fill="#2a241d"/>`).join('')}<circle cx="110" cy="215" r="34" fill="#1d1813"/><circle cx="450" cy="215" r="34" fill="#1d1813"/></g>
+  <rect x="1180" y="600" width="80" height="60" rx="6" fill="#3b3128"/><rect x="1270" y="615" width="60" height="45" rx="6" fill="#5b4e3f"/>`,
+ today:`${sky('#6b5a52','#2a221f')}<rect y="640" width="1600" height="260" fill="#2b241f"/><rect x="420" y="330" width="760" height="310" fill="#5d5045"/><path d="M380 350 L800 170 L1220 350Z" fill="#3e332c"/>
+  <rect x="520" y="420" width="150" height="120" fill="#f2c98a" opacity=".85"/><rect x="930" y="420" width="150" height="120" fill="#f2c98a" opacity=".85"/><rect x="740" y="450" width="110" height="190" fill="#231d18"/>
+  <g transform="translate(990 560)" fill="#1a1512"><rect x="-60" y="20" width="140" height="18"/><rect x="-50" y="38" width="10" height="44"/><rect x="60" y="38" width="10" height="44"/><circle cx="10" cy="-50" r="24"/><rect x="-16" y="-28" width="52" height="56" rx="16"/></g>
+  ${[520,1080].map(x=>`<ellipse cx="${x}" cy="380" rx="18" ry="22" fill="#c9774f" opacity=".9"/>`).join('')}<circle cx="1350" cy="160" r="40" fill="#efe1c8" opacity=".5"/>`,
+ generic:`${sky('#b7a78e','#5e5243')}<rect y="620" width="1600" height="280" fill="#3f362c"/><circle cx="800" cy="360" r="120" fill="#e9dcc4" opacity=".35"/>`,
+
+ factory:`${sky('#cfc0a3','#8f7d62')}<rect y="640" width="1600" height="260" fill="#4f4436"/><g fill="#5d5141"><rect x="240" y="380" width="1000" height="260"/>${[0,1,2,3,4,5,6,7].map(i=>`<path d="M${240+i*125} 380 l0 -90 l125 90z"/>`).join('')}</g>
+  <rect x="1300" y="180" width="60" height="460" fill="#3b3128"/>${[0,1,2,3].map(i=>`<circle cx="${1330+i*40}" cy="${150-i*45}" r="${40+i*14}" fill="#e9dfcc" opacity="${.35-i*.07}"/>`).join('')}
+  ${[0,1,2,3,4,5].map(i=>`<rect x="${300+i*150}" y="470" width="90" height="70" fill="#2a241d"/>`).join('')}
+  ${[420,700,980].map(x=>`<g transform="translate(${x} 640)" fill="#231d18"><circle cx="0" cy="-130" r="20"/><rect x="-24" y="-110" width="48" height="80" rx="14"/><rect x="-18" y="-32" width="14" height="40"/><rect x="4" y="-32" width="14" height="40"/></g>`).join('')}`,
+ festival:`${sky('#4a3a3a','#1f1a18')}<rect y="660" width="1600" height="240" fill="#221c18"/>${[0,1,2,3].map(i=>`<rect x="${100+i*380}" y="${330+(i%2)*40}" width="330" height="${330-(i%2)*40}" fill="#3a302a"/>`).join('')}
+  <path d="M0 230 Q 400 320 800 240 T 1600 250" stroke="#2a241d" stroke-width="3" fill="none"/>${Array.from({length:14},(_,i)=>{const x=60+i*110,y=230+Math.sin(i*.9)*30+30;return `<g><line x1="${x}" y1="${y-30}" x2="${x}" y2="${y-14}" stroke="#2a241d" stroke-width="3"/><ellipse cx="${x}" cy="${y+10}" rx="24" ry="28" fill="#c9774f"/><ellipse cx="${x}" cy="${y+10}" rx="40" ry="44" fill="#f2b36a" opacity=".18"/></g>`}).join('')}
+  ${[380,520,900,1040,1180].map((x,i)=>`<g transform="translate(${x} 660)" fill="#14110f"><circle cx="0" cy="-${120-(i%2)*40}" r="${20-(i%2)*4}"/><rect x="-24" y="-${100-(i%2)*40}" width="48" height="${80-(i%2)*20}" rx="14"/></g>`).join('')}`};
+let sid=0;const svgScene=k=>{const id='s'+(++sid);return `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${(SC[k]||SC.generic).replace('id="s"',`id="${id}"`).replace('url(#s)',`url(#${id})`)}</svg>`};
+const SCENES=['kampung','school','stall','shophouse','bus','factory','festival','today','generic'];
+const SCENE_LBL={kampung:'Village home',school:'School',stall:'Market / small business',shophouse:'Love / marriage',bus:'Moving / city',factory:'Work',festival:'Celebration',today:'Today',generic:'Other'};
+
+/* ---------- sample film (made up) ---------- */
+const SAMPLE=()=>({id:'sample',sample:true,call:'Ah Ma',name:'Tan Siew Lan',zh:'陈秀兰',born:1945,lang:'Hokkien',place:'Ipoh',photos:{},mem:[['Auntie Mei','She still packs extra kuih for every visitor, even when we say we are full.'],['Cousin Jia Yi','She taught me to count in Hokkien using coins from her purse.']],
+ ch:[
+ {id:'c1',y:1951,title:'The wooden house on stilts',place:'Kampung Simee, Ipoh',scene:'kampung',o:'我们的房子是木头做的。下雨的时候，屋顶叮叮咚咚，好像在唱歌。',en:'Our house was made of wood. When it rained, the zinc roof went ding ding dong, as if it was singing.',ms:'Rumah kami diperbuat daripada kayu. Bila hujan, bumbung zink berbunyi ting ting tong, seolah-olah menyanyi.',sum:'She grew up in a wooden stilt house in Kampung Simee.',people:['Ah Tai','Ah Hock'],ask:['What games did you play with your brothers?','Who cooked at home?']},
+ {id:'c2',y:1955,title:'Three kilometres to school',place:'SJK(C) Ipoh',scene:'school',o:'每天早上走路去学校。鞋子破了，就光脚走。',en:'Every morning I walked to school. When my shoes tore, I walked barefoot.',ms:'Setiap pagi saya berjalan kaki ke sekolah. Bila kasut koyak, saya berkaki ayam.',sum:'She walked to school every day, barefoot when her shoes tore.',people:['Ah Hock'],ask:['Who was your favourite teacher?','Did you ever get into trouble?']},
+ {id:'c3',y:1962,title:'Kuih at the morning market',place:'Pasar Besar Ipoh',scene:'stall',o:'一块 kuih 卖五分钱。全部卖完，才可以回家。',en:'One kuih was five cents. I could only go home once everything was sold.',ms:'Sebiji kuih lima sen. Saya hanya boleh pulang selepas semuanya habis dijual.',sum:'As a teenager she sold kuih at the market until every piece was gone.',people:['Ah Tai'],ask:['Which kuih sold the fastest?','What did you do on rainy days?']},
+ {id:'c4',y:1968,title:'Meeting Ah Kong',place:'Ipoh',scene:'shophouse',o:'你阿公每天来买 kuih，买到第三十天，才敢跟我讲话。',en:'Your Ah Kong came to buy kuih every day. Only on the thirtieth day did he dare to speak to me.',ms:'Ah Kong kamu datang membeli kuih setiap hari. Hanya pada hari ketiga puluh barulah dia berani bercakap dengan saya.',sum:'Ah Kong bought her kuih for thirty days before he dared to talk to her.',people:['Ah Kong'],ask:['What were his first words?','What food was at the wedding?']},
+ {id:'c5',y:1980,title:'Two bags and three children',place:'Pudu, Kuala Lumpur',scene:'bus',o:'我们坐巴士来吉隆坡，只带了两个箱子，还有三个孩子。',en:'We came to Kuala Lumpur by bus, with only two bags and three children.',ms:'Kami datang ke Kuala Lumpur dengan bas, membawa dua beg dan tiga orang anak sahaja.',sum:'The family moved to KL by bus with two bags and three children.',people:['Ah Kong','Papa','Auntie Mei','Uncle Wei'],ask:['Where did you live first?','What surprised you about KL?']},
+ {id:'c6',today:true,title:'What she wants us to remember',place:'Cheras, Kuala Lumpur',scene:'today',o:'做人要勤劳，也要懂得感恩。',en:'Work hard, and never forget to be grateful.',ms:'Rajin bekerja, dan jangan lupa bersyukur.',sum:'Her one piece of advice: work hard and be grateful.',people:['Papa','Auntie Mei','Uncle Wei','You'],ask:['What are you most proud of?','What do you wish you had done?']}],
+ traits:[{zh:'勤劳',en:'Hardworking',why:'She stayed at the market until every last kuih was sold.',cid:'c3'},{zh:'坚强',en:'Quietly strong',why:'Torn shoes never stopped her from walking to school.',cid:'c2'},{zh:'乐观',en:'Finds the music in things',why:'Even the rain on a zinc roof sounded like a song to her.',cid:'c1'},{zh:'感恩',en:'Grateful',why:'After a whole life, her one piece of advice is gratitude.',cid:'c6'}]});
+const P=(id,call,name,zh,born,lang,rel,gen,extra={})=>({id,call,name,zh,born,lang,rel,gen,place:'',photos:{},mem:[],ch:[],traits:[],...extra});
+function sampleFamily(){const ma=SAMPLE();Object.assign(ma,{rel:'Grandmother',gen:-2});ma.ch.forEach((c,i)=>c.by=['Cousin Jia Yi','You','Auntie Mei','You','Papa','You'][i]);
+  return {landed:false,family:'The Lim family',sample:true,me:'me',active:'sample',films:[ma,
+   P('ahkong','Ah Kong','Lim Ah Kow','林亚九',1942,'Hokkien','Grandfather',-2,{place:'Ipoh',ch:[{id:'k1',y:1968,title:'Thirty days of kuih',place:'Pasar Besar Ipoh',scene:'stall',o:'我每天去买 kuih，其实不是要吃，是要看她。',en:'I went to buy kuih every day. It was never about the kuih; it was to see her.',ms:'Saya beli kuih setiap hari. Bukan sebab kuih, tapi sebab mahu tengok dia.',sum:'Ah Kong admits the thirty days of kuih were only ever an excuse to see Ah Ma.',people:['Ah Ma'],ask:['What did you finally say to her?'],by:'Papa'}]}),
+   P('papa','Papa','Lim Wei Ming','',1970,'Cantonese and English','Father',-1,{place:'Kuala Lumpur'}),
+   P('mei','Auntie Mei','Lim Mei Ling','',1972,'Mandarin','Aunt',-1,{place:'Kuala Lumpur'}),
+   P('me','You','You','',2004,'English and Mandarin','You',0,{place:'Kuala Lumpur'})]}}
+const EXAMPLE=`Last time I work at the tin mine in Kampar, 1962 I was only 15. Very hot, the water up to here (knee). My boss call me "budak kecil" because I so skinny. I give all the money to my mother.
+
+1970 I open my own bicycle repair shop in Kampar town, just one table outside the coffee shop. Your Ah Ma always bring me lunch in tiffin carrier, every day, rain also come.
+
+后来1987年我们搬去巴生，因为你爸爸在港口找到工作。那时候没有钱，一家人住一间房。
+
+Now I only want you all study hard, don't fight with your brothers. Family first.`;
+
+/* ---------- state ---------- */
+const KEY='rooted_v8';let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(!S||!S.films||!S.films.length)S=sampleFamily();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const F=()=>S.films.find(f=>f.id===S.active)||S.films[0];
+const ME=()=>S.films.find(f=>f.id===S.me)||S.films[S.films.length-1];
+const isMe=f=>f&&f.id===S.me;
+const myName=()=>{const m=ME();return m&&m.name&&m.name!=='You'?m.name:'You'};
+const pageName=f=>f.id==='__setup'?'Start your family':isMe(f)?'Your page':`${f.call}'s page`;
+const key=c=>c.today?99999:(c.y??90000);
+const all=()=>F().ch.slice().sort((a,b)=>key(a)-key(b));
+const ylab=c=>c.today?'Today':c.y?(c.approx?'c. ':'')+c.y:'Undated';
+const uid=()=>'c'+Math.random().toString(36).slice(2,9);
+const nowY=new Date().getFullYear();
+const ageOf=c=>{const f=F();if(!f.born)return null;if(c.today)return nowY-f.born;if(c.y)return c.y-f.born;return null};
+const era=a=>a==null?'':a<13?'Childhood':a<21?'Youth':a<36?'Young adult':a<60?'Raising a family':'Later years';
+const pron=()=>{const c=(F().call||'').toLowerCase();return /ma|nenek|paati|grandma|nana|po|mum|mother|aunt|nai/.test(c)?['she','her']:/kong|atuk|thatha|grandpa|gong|ye|father|uncle/.test(c)?['he','his']:['they','their']};
+
+/* ---------- AI (Claude via the page; the real app uses ILMU) ---------- */
+let earphones=false;try{earphones=localStorage.getItem('rooted_ear')==='1'}catch(e){}
+let ai=null,dict=null,tts=null,voiceOn=false,voicePref=null,inputMode='talk';
+(async()=>{try{
+  if (/^https?:$/.test(location.protocol)) {
+    try {
+      const cfg = await (await fetch('/api/config')).json();
+      if (cfg.ai?.scribe) {
+        let client;
+        if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+          await import('/vendor/supabase.js');
+          client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+        }
+        const { createDictation } = await import('/js/prototype-dictation.js');
+        dict = createDictation(async () => client ? (await client.auth.getSession()).data.session?.access_token : null);
+      }
+    } catch { /* Standalone copies can still use artifact dictation. */ }
+  }
+  if(window.claude&&claude.use){const r=await Promise.all([claude.use('sample'),claude.use('dictation'),claude.use('tts')]);ai=r[0];dict=dict || r[1];tts=r[2];}
+  if(dict){dict.onFinal(({text})=>{if(window.__dictFinal&&window.__dictFinal(text)!==false)return;const t=$('#raw');if(t){t.value+=(t.value&&!/\s$/.test(t.value)?' ':'')+text;}const p=$('#part');if(p)p.textContent=''});
+   dict.onPartial(({text})=>{if(window.__dictPartial&&window.__dictPartial(text)!==false)return;const p=$('#part');if(p)p.textContent=text;const o=$('#orb');if(o){o.classList.add('bump');setTimeout(()=>o.classList.remove('bump'),180)}});
+   dict.onState(({state,reason})=>{if(window.__dictState)window.__dictState(state,reason);const b=$('#mic');if(b){b.classList.toggle('on',state==='listening');b.textContent=state==='listening'?'■':'🎙'}})}
+  const m=$('#mic');if(m&&dict)m.hidden=false}catch(e){}})();
+async function askJSON(prompt){if(!ai)throw new Error('offline');return await ai.json(prompt,{modelTier:'default'})}
+
+/* ---------- voice clips kept on this device (IndexedDB) ---------- */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('rooted_voice',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbPut(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('a','readwrite');t.objectStore('a').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function idbGet(k){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('a').objectStore('a').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}}
+/* ---------- player ---------- */
+let cur=0,lang='en',playing=false,film=false,prog=0,tick=null;
+const stage=$('#stage');
+function render(i){const L=all();if(!L.length){$('#head').innerHTML='';$('#subs').innerHTML='';$('#track').innerHTML='';return}
+  cur=(i+L.length)%L.length;const c=L[cur],f=F();
+  const old=[...stage.querySelectorAll('.scene')];const s=document.createElement('div');s.className='scene';
+  s.innerHTML=f.photos[c.id]?`<img alt="" src="${f.photos[c.id]}">`:svgScene(c.scene);stage.prepend(s);requestAnimationFrame(()=>requestAnimationFrame(()=>s.classList.add('on')));
+  old.forEach(o=>{o.classList.remove('on');setTimeout(()=>o.remove(),1300)});
+  $('#head').innerHTML=`<div class="fade"><div class="kick">Chapter ${cur+1} · ${esc(ylab(c))}${era(ageOf(c))?' · '+esc(era(ageOf(c))):''}</div><h1 class="title">${esc(c.title)}</h1><div class="place">${esc(c.place)}</div></div>`;
+  subs();$('#track').innerHTML=L.map((x,k)=>`<button class="yr ${k===cur?'on':''}" data-k="${k}">${esc(ylab(x))}</button>`).join('');
+  $('#track').querySelectorAll('.yr').forEach(b=>b.onclick=()=>{stop();render(+b.dataset.k)});
+  const on=$('#track .on');if(on)on.scrollIntoView({inline:'center',block:'nearest'});
+  wave(c);stopVoice()}
+function subs(){const L=all();if(!L.length)return;const c=L[cur],f=F();$('#subs').innerHTML=`<div class="fade"><div class="speaker">${esc(f.call)} · in ${esc(f.lang)}</div><div class="orig">“${esc(c.o)}”</div>${lang!=='none'&&(lang==='en'?c.en:c.ms)&&(lang==='en'?c.en:c.ms)!==c.o?`<div class="tr">${esc(lang==='en'?c.en:c.ms)}</div>`:''}</div>`}
+const N=64;let dur=8;
+function wave(c){let h=0;for(const ch of c.o)h=(h*31+ch.charCodeAt(0))>>>0;$('#wave').innerHTML=Array.from({length:N},(_,k)=>{h=(h*1103515245+12345)>>>0;const v=.25+((h>>>8)%100)/100*.75*Math.sin(Math.PI*k/N+.3);return `<i style="height:${Math.max(10,Math.round(v*100))}%"></i>`}).join('');
+  const cjk=/[一-鿿]/.test(c.o);dur=Math.max(5,Math.min(40,Math.round(cjk?[...c.o].length*.32:c.o.split(/\s+/).length*.42)));prog=0;paint()}
+function paint(){const bars=$('#wave').children,n=Math.round(prog*N);for(let k=0;k<bars.length;k++)bars[k].classList.toggle('p',k<n);const t=Math.round(prog*dur);$('#time').textContent=`0:${String(t).padStart(2,'0')} / 0:${String(dur).padStart(2,'0')}`}
+function stopVoice(){clearInterval(tick);tick=null;playing=false;$('#play').textContent='▶';try{speechSynthesis.cancel()}catch(e){}try{aud&&aud.pause()}catch(e){}aud=null;try{tts&&tts.stop()}catch(e){}}
+function stop(){film=false;stopVoice()}
+let aud=null;
+async function voice(){stopVoice();playing=true;$('#play').textContent='❚❚';const c=all()[cur],f=F(),t0=performance.now();
+  if(c.audio){const blob=await idbGet('a_'+c.id);if(blob&&playing){$('#note').textContent=`Playing ${f.call}'s own voice`;
+    aud=new Audio(URL.createObjectURL(blob));return new Promise(res=>{aud.onloadedmetadata=()=>{if(isFinite(aud.duration))dur=Math.round(aud.duration)};aud.ontimeupdate=()=>{if(aud){prog=Math.min(1,aud.currentTime/(aud.duration||dur));paint()}};
+      aud.onended=()=>{prog=1;paint();stopVoice();res(true)};aud.onerror=()=>{stopVoice();res(true)};aud.play().catch(()=>{stopVoice();res(false)})})}}
+  $('#note').textContent=tts?`AI voice for now. In the real app this is ${f.call}'s own voice, cloned with ILMU from a short recording.`:'Computer voice for now. Attach a recording in More ⋯ to hear the real voice.';
+  tick=setInterval(()=>{prog=Math.min(1,(performance.now()-t0)/(dur*1000));paint()},100);
+  const lang=/[一-鿿]/.test(c.o)?(f.talkLang==='Cantonese'?'zh-HK':'zh'):/\b(saya|kami|tak|dia|sudah|pergi)\b/i.test(c.o)?'ms':'en';
+  if(tts){try{await tts.speak(c.o,{language:lang,rate:.9})}catch(e){}}
+  else{await new Promise(r=>{try{const u=new SpeechSynthesisUtterance(c.o);u.lang={zh:'zh-CN','zh-HK':'zh-HK',ms:'ms-MY',en:'en-GB'}[lang];u.rate=.85;u.onend=r;u.onerror=r;speechSynthesis.speak(u);setTimeout(r,dur*1000+500)}catch(e){r()}})}
+  if(!playing)return false;while(playing&&prog<1)await sleep(100);stopVoice();return true}
+$('#play').onclick=async()=>{if(!all().length)return;if(playing){stop();return}film=true;while(film){const ok=await voice();if(!ok||!film)break;await sleep(1400);if(!film)break;if(cur===all().length-1){film=false;credits();break}render(cur+1)}};
+$('#wave').onclick=()=>{if(!playing)$('#play').click()};
+$('#prev').onclick=()=>{stop();render(cur-1)};$('#next').onclick=()=>{stop();if(cur===all().length-1)return credits();render(cur+1)};
+$('#lang').querySelectorAll('button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;$('#lang').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));subs()});
+
+/* ---------- views ---------- */
+let view='landing';
+function setView(v){view=v;document.body.classList.toggle('path',v==='path');document.body.classList.toggle('v-landing',v==='landing');document.body.classList.toggle('v-home',v==='home');
+  if(v==='landing'){stop();return landing()}if(v==='home'){stop();return home()}$('#seg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v==='path'){stop();drawPath()}else{if(!all().length){setView('path');return addStory()}render(cur)}}
+$('#seg').querySelectorAll('button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+
+/* ---------- life path ---------- */
+const RAMP=[[0,'#2b2a44'],[.12,'#9a6a5e'],[.35,'#b39a76'],[.6,'#c08446'],[.8,'#5b3242'],[1,'#141220']];
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const lerpC=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const skyAt=t=>{t=Math.max(0,Math.min(1,t));for(let i=1;i<RAMP.length;i++)if(t<=RAMP[i][0]){const[a,ca]=RAMP[i-1],[b,cb]=RAMP[i];return lerpC(ca,cb,(t-a)/(b-a))}return RAMP[RAMP.length-1][1]};
+function mini(k,lit){const w=lit?'#f2c98a':'#2a231d',d='#0d0b09';
+  const M={kampung:`<rect x="-46" y="-20" width="6" height="22" fill="${d}"/><rect x="40" y="-20" width="6" height="22" fill="${d}"/><rect x="-52" y="-56" width="104" height="38" fill="${d}"/><path d="M-62 -54 L0 -88 L62 -54Z" fill="${d}"/><rect x="-30" y="-46" width="14" height="14" fill="${w}"/><rect x="16" y="-46" width="14" height="14" fill="${w}"/>`,
+   school:`<rect x="-70" y="-50" width="140" height="50" fill="${d}"/><rect x="-74" y="-56" width="148" height="8" fill="${d}"/>${[0,1,2,3].map(i=>`<rect x="${-58+i*32}" y="-40" width="16" height="16" fill="${w}"/>`).join('')}<rect x="80" y="-96" width="3" height="96" fill="${d}"/><rect x="83" y="-94" width="22" height="14" fill="${d}"/>`,
+   stall:`<path d="M-60 -50 L60 -50 L50 -68 L-50 -68Z" fill="${d}"/><rect x="-52" y="-50" width="4" height="50" fill="${d}"/><rect x="48" y="-50" width="4" height="50" fill="${d}"/><rect x="-48" y="-22" width="96" height="8" fill="${d}"/>${lit?'<circle cx="0" cy="-40" r="5" fill="#f2c98a"/>':''}`,
+   shophouse:`<rect x="-80" y="-80" width="160" height="80" fill="${d}"/>${[0,1,2,3].map(i=>`<path d="M${-68+i*40} -48 v-14 a8 8 0 0 1 16 0 v14z" fill="${w}"/>`).join('')}<rect x="-80" y="-36" width="160" height="4" fill="#000"/>`,
+   bus:`<rect x="-90" y="-110" width="40" height="110" fill="${d}"/><rect x="-46" y="-140" width="34" height="140" fill="${d}"/><rect x="60" y="-90" width="36" height="90" fill="${d}"/><rect x="-14" y="-34" width="80" height="30" rx="8" fill="${d}"/>${[0,1,2].map(i=>`<rect x="${-4+i*22}" y="-28" width="14" height="10" fill="${w}"/>`).join('')}${lit?[0,1,2,3,4].map(i=>`<rect x="${-40}" y="${-130+i*22}" width="6" height="8" fill="#f2c98a"/>`).join(''):''}`,
+   factory:`<rect x="-70" y="-44" width="140" height="44" fill="${d}"/>${[0,1,2,3].map(i=>`<path d="M${-70+i*35} -44 l0 -18 l35 18z" fill="${d}"/>`).join('')}<rect x="54" y="-100" width="12" height="60" fill="${d}"/>`,
+   festival:`${[0,1,2,3,4].map(i=>`<circle cx="${-56+i*28}" cy="${-62+Math.abs(i-2)*6}" r="7" fill="#c9774f"/>`).join('')}<path d="M-70 -72 Q0 -54 70 -72" stroke="${d}" fill="none" stroke-width="2"/><rect x="-60" y="-40" width="120" height="40" fill="${d}"/>`,
+   today:`<rect x="-56" y="-50" width="112" height="50" fill="${d}"/><path d="M-66 -48 L0 -86 L66 -48Z" fill="${d}"/><rect x="-36" y="-38" width="20" height="18" fill="#f2c98a"/><rect x="16" y="-38" width="20" height="18" fill="#f2c98a"/>`,
+   generic:`<rect x="-3" y="-40" width="6" height="40" fill="${d}"/><circle cx="0" cy="-58" r="26" fill="${d}"/>`};return M[k]||M.generic}
+function catmull(P,seg=24){const out=[];for(let i=0;i<P.length-1;i++){const p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||P[i+1];
+  for(let s=0;s<seg;s++){const t=s/seg,t2=t*t,t3=t2*t;const f=(a,b,c,d)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);out.push({x:f(p0.x,p1.x,p2.x,p3.x),y:f(p0.y,p1.y,p2.y,p3.y)})}}out.push(P[P.length-1]);return out}
+let PATH=null,walkPos=null;
+function drawPath(newIds){const f=F(),L=all(),H=innerHeight,Wv=innerWidth,mob=Wv<700;
+  const vb=$('#visit');vb.hidden=isMe(f);vb.textContent=`${f.call}'s page. Tap "+ Add a story" and pass the phone to ${f.call}: Rooted talks to ${pron()[1]==='their'?'them':pron()[1]==='her'?'her':'him'} directly.`;
+  $('#phead').innerHTML=`<div class="kick">${esc(pageName(f))}${isMe(f)?'':' · '+esc(f.rel||'')} · ${L.length} ${L.length===1?'chapter':'chapters'}</div><h1>The Life of ${esc(f.name)}</h1><p>${f.zh?`<span style="font-family:'Noto Serif SC';font-style:normal;color:var(--amb)">${esc(f.zh)}</span> · `:''}${f.born?'born '+esc(f.born):''}${f.place?(f.born?' in ':'')+esc(f.place):''}</p>`;
+  const stops=[];
+  L.forEach((c,i)=>{if(i>0){const a=L[i-1];if(a.y&&c.y&&c.y-a.y>=10)stops.push({gap:1,a:a.y,b:c.y})}else if(c.y&&c.y-f.born>=14)stops.push({gap:1,a:f.born,b:c.y,first:1});stops.push({c,i})});
+  if(!L.some(c=>c.today))stops.push({todo:1});
+  if(!L.length)stops.unshift({empty:1});
+  const gap=mob?210:Math.max(250,Math.min(330,Wv*.26)),pad=mob?130:Math.max(220,Wv*.22);
+  const W=Math.max(Wv,pad*2+(stops.length-1)*gap+(mob?0:120)),ry=H*(mob?.62:.66),hz=H*(mob?.47:.5),amp=Math.min(44,H*.05);
+  stops.forEach((s,k)=>{s.x=pad+k*gap;s.y=ry+(k%2?-amp:amp);
+    s.age=s.c?ageOf(s.c):s.gap?((s.a+s.b)/2-f.born):s.todo?nowY-f.born:0;s.t=s.age==null?.5:Math.min(1,Math.max(0,s.age/85))});
+  const pts=catmull([{x:-80,y:ry},...stops.map(s=>({x:s.x,y:s.y})),{x:W+80,y:ry}]);
+  const gstops=[`<stop offset="0" stop-color="${skyAt(Math.max(0,stops[0].t-.12))}"/>`].concat(stops.map(s=>`<stop offset="${(s.x/W).toFixed(4)}" stop-color="${skyAt(s.t)}"/>`)).concat([`<stop offset="1" stop-color="${skyAt(Math.min(1,stops[stops.length-1].t+.05))}"/>`]).join('');
+  const hill=(x,a,b,c)=>hz+Math.sin(x/a)*b+Math.sin(x/c+1.3)*b*.6;
+  const hl=(a,b,c,off)=>{let d=`M0 ${H}`;for(let x=0;x<=W+24;x+=24)d+=` L${x} ${(hill(x,a,b,c)+off).toFixed(1)}`;return d+` L${W+24} ${H}Z`};
+  const tAtX=x=>{let s=stops[0];for(const q of stops)if(q.x<=x)s=q;const n=stops[stops.indexOf(s)+1];if(!n||n===s)return s.t;return s.t+(n.t-s.t)*Math.max(0,Math.min(1,(x-s.x)/(n.x-s.x)))};
+  let stars='';for(let i=0;i<220;i++){const x=(i*137.5)%W,y=(i*71.3)%(hz*.9);const t=tAtX(x);if(t>.78||t<.06)stars+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${i%7?1:1.6}" fill="#fff" opacity="${(.25+((i*13)%10)/20).toFixed(2)}"/>`}
+  let lamps='';for(let x=120;x<W;x+=170){const t=tAtX(x);if(t<.62)continue;let p=pts[0];for(const q of pts)if(q.x<=x)p=q;lamps+=`<g transform="translate(${x} ${p.y-20})"><rect x="-1.5" y="-46" width="3" height="46" fill="#0d0b09"/><circle cy="-48" r="4" fill="#ffd79a"/><circle cy="-48" r="34" fill="url(#lg)"/></g>`}
+  const sun=stops.find(s=>s.t>.2&&s.t<.5)||stops[0];
+  const road=pts.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');
+  const vs=mob?86:Math.round(Math.max(96,Math.min(124,H*.14)));
+  $('#pin').style.width=W+'px';
+  $('#pin').innerHTML=`<svg class="bgsv" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sk" x1="0" y1="0" x2="${W}" y2="0" gradientUnits="userSpaceOnUse">${gstops}</linearGradient>
+   <linearGradient id="vd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0c0a" stop-opacity=".55"/><stop offset=".45" stop-color="#0e0c0a" stop-opacity="0"/></linearGradient>
+   <radialGradient id="lg"><stop offset="0" stop-color="#ffd79a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd79a" stop-opacity="0"/></radialGradient><radialGradient id="sn"><stop offset="0" stop-color="#ffe7bf" stop-opacity=".9"/><stop offset=".25" stop-color="#ffd59a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd59a" stop-opacity="0"/></radialGradient></defs>
+   <rect width="${W}" height="${H}" fill="url(#sk)"/><rect width="${W}" height="${H}" fill="url(#vd)"/>${stars}
+   <circle cx="${sun.x}" cy="${hz*.42}" r="${H*.22}" fill="url(#sn)"/><circle cx="${sun.x}" cy="${hz*.42}" r="${H*.03}" fill="#fff1d6" opacity=".85"/>
+   <circle cx="${W-pad*.6}" cy="${hz*.3}" r="${H*.022}" fill="#efe6d6" opacity=".7"/>
+   <path d="${hl(260,22,110,-30)}" fill="#2a231e" opacity=".55"/>
+   ${stops.filter(s=>s.c).map(s=>`<g transform="translate(${s.x+gap/2} ${(hill(s.x,180,16,70)+4).toFixed(1)}) scale(${mob?.8:1})">${mini(s.c.scene,s.t>.6)}</g>`).join('')}
+   <path d="${hl(180,16,70,4)}" fill="#1a1612"/>
+   <path d="${hl(120,8,40,H*.1)}" fill="#120f0d" opacity=".9"/>
+   <path d="${road}" stroke="#0b0908" stroke-width="${mob?30:38}" fill="none" stroke-linecap="round"/>
+   <path d="${road}" stroke="#d9c7a6" stroke-opacity=".22" stroke-width="${mob?24:30}" fill="none"/>
+   <path d="${road}" stroke="#d9a35b" stroke-opacity=".55" stroke-width="2" stroke-dasharray="10 14" fill="none"/>${lamps}
+   <rect y="${H*.82}" width="${W}" height="${H*.18}" fill="url(#vd)" transform="rotate(180 ${W/2} ${H*.91})"/></svg>
+   ${stops.map((s,k)=>{const up=k%2===0;const top=up?s.y-vs-(mob?92:104):s.y+16;
+     if(s.c)return `<button class="stop ${up?'up':''} ${newIds&&newIds.includes(s.c.id)?'new':''}" data-i="${s.i}" style="left:${s.x}px;top:${top}px;--vs:${vs}px" aria-label="${esc(ylab(s.c)+', '+s.c.title)}">
+       <div class="vig">${f.photos[s.c.id]?`<img alt="" src="${f.photos[s.c.id]}">`:svgScene(s.c.scene)}</div><div><div class="y">${esc(ylab(s.c))}</div><div class="t">${esc(s.c.title)}</div><div class="e">${esc(era(s.age))}</div></div></button>`;
+     if(s.gap)return `<button class="stop gap ${up?'up':''}" data-gap="${s.a}-${s.b}" style="left:${s.x}px;top:${top}px;--vs:${Math.round(vs*.8)}px"><div class="vig">?</div><div><div class="y">${s.a} - ${s.b}</div><div class="t">${s.first?'The early years, untold':'Untold years'}</div><div class="ask">Ask about this</div></div></button>`;
+     if(s.todo)return `<button class="stop gap ${up?'up':''}" data-todo="1" style="left:${s.x}px;top:${top}px;--vs:${Math.round(vs*.8)}px"><div class="vig">+</div><div><div class="y">Today</div><div class="t">What ${pron()[0]} want${pron()[0]==='they'?'':'s'} us to remember</div><div class="ask">Add this chapter</div></div></button>`;
+     return `<button class="stop gap ${up?'up':''}" data-empty="1" style="left:${s.x}px;top:${top}px;--vs:${vs}px"><div class="vig">+</div><div><div class="y">Start here</div><div class="t">Add the first story</div><div class="ask">Type, paste or speak it</div></div></button>`}).join('')}
+   ${stops.map(s=>`<div class="stop" style="left:${s.x}px;top:${s.y-7}px;width:14px;pointer-events:none"><div class="dot" style="position:static;margin:0"></div></div>`).join('')}
+   <div class="walker" id="walker"></div>`;
+  PATH={pts,stops};
+  const wk=$('#walker'),first=stops.find(s=>s.c)||stops[0];if(walkPos==null||walkPos>W)walkPos=first.x-60;placeWalker(walkPos);
+  $('#pin').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(dragged)return;const L2=all(),i=+b.dataset.i;walkTo(stops.find(s=>s.c&&s.i===i).x,()=>{cur=i;setView('film')})});
+  $('#pin').querySelectorAll('[data-gap]').forEach(b=>b.onclick=()=>{if(dragged)return;const[a,c]=b.dataset.gap.split('-');addStory({gap:[+a,+c]})});
+  $('#pin').querySelectorAll('[data-todo]').forEach(b=>b.onclick=()=>{if(!dragged)addStory({today:1})});
+  $('#pin').querySelectorAll('[data-empty]').forEach(b=>b.onclick=()=>{if(!dragged)addStory()});
+  if(newIds&&newIds.length){const s=stops.find(q=>q.c&&newIds.includes(q.c.id));if(s)$('#pathv').scrollTo({left:Math.max(0,s.x-Wv/2),behavior:'smooth'})}
+  $('#phint').textContent=L.length?'Click a stop to watch that part of the film · drag or scroll to walk the path':'Every story you add becomes a stop on this path'}
+function yAtX(x){const p=PATH.pts;for(let i=1;i<p.length;i++)if(p[i].x>=x){const a=p[i-1],b=p[i],t=(x-a.x)/((b.x-a.x)||1);return a.y+(b.y-a.y)*t}return p[p.length-1].y}
+function placeWalker(x){walkPos=x;const w=$('#walker');if(w){w.style.left=x+'px';w.style.top=yAtX(x)+'px'}}
+function walkTo(x,done){const x0=walkPos,t0=performance.now(),d=Math.min(1100,300+Math.abs(x-x0)*.9);
+  const pv=$('#pathv');const step=n=>{const t=Math.min(1,(n-t0)/d),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;const cx=x0+(x-x0)*e;placeWalker(cx);
+    const vx=cx-pv.scrollLeft;if(vx>innerWidth*.8||vx<innerWidth*.2)pv.scrollLeft=cx-innerWidth/2;if(t<1)requestAnimationFrame(step);else setTimeout(done,250)};requestAnimationFrame(step)}
+/* drag to scroll + wheel */
+let dragged=false;{const pv=$('#pathv');let sx=0,sl=0,down=false;
+ pv.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;down=true;dragged=false;sx=e.clientX;sl=pv.scrollLeft});
+ addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-sx;if(Math.abs(dx)>5)dragged=true;pv.scrollLeft=sl-dx});
+ addEventListener('pointerup',()=>{down=false;setTimeout(()=>dragged=false,0)});
+ pv.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){pv.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false})}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(view==='path')drawPath()},200)});
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$('#ov').classList.contains('on'))return;
+  if(view==='film'){if(e.key==='ArrowRight')$('#next').click();if(e.key==='ArrowLeft')$('#prev').click();if(e.key===' '){e.preventDefault();$('#play').click()}if(e.key==='Escape')setView('path');return}
+  const cs=PATH?PATH.stops.filter(s=>s.c):[];if(!cs.length)return;
+  let k=cs.findIndex(s=>Math.abs(s.x-walkPos)<5);
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if(k<0)k=e.key==='ArrowRight'?-1:cs.length;k=Math.max(0,Math.min(cs.length-1,k+(e.key==='ArrowRight'?1:-1)));walkTo(cs[k].x,()=>{})}
+  if(e.key==='Enter'&&k>=0){cur=cs[k].i;setView('film')}});
+
+/* ---------- panels ---------- */
+const ov=$('#ov'),pane=$('#pane');const open=h=>{stop();pane.innerHTML=h;ov.scrollTop=0;ov.classList.add('on')};const close=()=>{dict?.stop().catch(()=>{});ov.classList.remove('on');chatGen++;try{tts&&tts.stop()}catch(e){}};
+$('#x').onclick=close;addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.classList.contains('on'))close()});
+
+/* --- add a story: a friendly chat by default; typed stories that are too thin turn into a chat --- */
+const QB={Childhood:['What did your house look like when you were small?','What games did you play as a child?'],School:['How did you get to school every day?','Who was your favourite teacher?'],Work:['What was your very first job?','What did you buy with your first pay?'],
+ Love:['How did you meet your husband or wife?','What was your wedding day like?'],Moving:['Why did the family move?','What did you bring with you?'],'Life lessons':['What are you most proud of?','What advice would you give your grandchildren?']};
+let draft='';
+const known=()=>F().ch.map(c=>ylab(c)+' '+c.title).join('; ')||'none';
+const LANGS=[['English','en','English'],['Bahasa Melayu','ms','Bahasa Melayu'],['华语','zh','Mandarin Chinese'],['广东话','zh-HK','Cantonese'],['福建话','zh','Hokkien'],['客家话','zh','Hakka'],['தமிழ்','ta','Tamil'],['Mix lah','','a natural Malaysian mix (Manglish, or Malaysian Mandarin with English words), mirroring how they talk']];
+const ttsLang=l=>{const x=LANGS.find(a=>a[2]===l||a[0]===l);return x?x[1]:''};
+const voiceLangFor=(t,l)=>{if(l==='Cantonese')return 'zh-HK';if(l==='Tamil')return 'ta';const cjk=(t.match(/[\u4e00-\u9fff]/g)||[]).length,lat=(t.match(/[A-Za-z]/g)||[]).length;return cjk>lat/2?'zh':l==='Bahasa Melayu'?'ms':'en'};
+const GREETX=n=>[[n?`${n}, hello!`:'Hello hello!','en'],['你好！','zh'],['Apa khabar?','ms'],['你好呀！','zh-HK'],['Vanakkam!','ta'],["I'm Rooted's story-keeper. Which language you most comfortable with ah? Just talk, or tap one below.",'en']];
+const GREET=[['Hi there!','en'],['你好！','zh'],['Apa khabar?','ms'],['你好呀！','zh-HK'],['Vanakkam!','ta'],["I'm Rooted's story-keeper. Which language are you most comfortable with? Just say it, or tap one below.",'en']];
+function who2(){const f=F();return `${f.call} (${f.name}, born ${f.born}${f.place?', grew up in '+f.place:''}, usually speaks ${f.lang})`}
+async function say(text,language){if(!voiceOn||!tts)return;try{await tts.speak(text.slice(0,1900),language?{language}:undefined)}catch(e){if(e&&e.code==='not_granted'){tts=null;voiceOn=false}}}
+function shutUp(){try{tts&&tts.stop()}catch(e){}}
+
+// Who Rooted is talking to: always the page owner, first person. Tone follows their age.
+let SETUP={id:'__setup',call:'',name:'',born:null,talkLang:''};
+function audience(f){if(f.id==='__setup')return{name:'',who:'someone setting up their family on Rooted',tone:'Treat them like a good friend. Warm, easygoing, a bit playful.'};const name=isMe(f)?myName():f.call,age=f.born?nowY-f.born:null;
+  if(age==null)return{name,who:`${name}`,tone:'Treat them like a good friend. Warm, easygoing, a bit playful.'};
+  if(age>=60)return{name,who:`${name}, an elder in their ${Math.floor(age/10)*10}s`,tone:`They are an elder: talk like a loving, cheeky grandchild or the friendly neighbour who always visits. Respectful and patient, short simple sentences, call them "${name}" often (e.g. "${name} ah, ..."). Never rush them.`};
+  if(age>=30)return{name,who:`${name}, in their ${Math.floor(age/10)*10}s`,tone:`Talk like a friendly kawan or a younger relative at a family makan: warm, chatty, respectful but relaxed.`};
+  return{name,who:`${name}, a young person around ${age}`,tone:'Talk like their buddy: very casual, fun, a bit of teasing is OK, short messages.'}}
+function familyPrompt(msgs){const L=SETUP.talkLang;
+ return `You are Rooted's story-keeper. Rooted helps Malaysian families save their life stories. Right now you are helping a new user set up their FAMILY TREE by chatting, before any stories are recorded.
+Talk to them directly, like a warm Malaysian kawan, short spoken replies (one or two sentences), one easy question at a time.
+LANGUAGE: ${L?`You agreed to talk in ${L}; reply in it and follow them if they switch.`:`Reply in the language or mix of their last message, and put that language's English name in "lang".`} Mirror how they mix languages (Manglish, or Malaysian Mandarin with English words), with natural Malaysian slang (lah, leh, ah, wah, okay okay, 啦, 咯, 酱紫), never forced.
+WHAT TO FIND OUT, in a natural order:
+1. Their own name and what the family calls them.
+2. Their family name (surname) or what they call the family.
+3. Grandparents on both sides: what they call each one (Ah Ma, Ah Kong, Atuk, Nenek, Paati, Thatha, Por Por, Gong Gong...), real names if they know, roughly when born, which side (father's or mother's).
+4. Parents, then aunts and uncles (what they call them).
+5. Siblings, and if any, spouse, children, cousins they are close to.
+Do not ask for IC numbers or any sensitive details. Birth years are optional ("roughly also can"). If they don't know something, say no problem and move on.
+STOP when you know at least them, their parents and grandparents (or they say that's all): set "done": true and make "reply" a warm, short goodbye saying you'll draw their family tree now so they can check it. No question in the goodbye.
+Return only JSON: {"reply":"...","done":false,"understood":"one short English line of who you know so far","lang":"the language you are replying in"}
+CONVERSATION SO FAR:
+${msgs.length?msgs.map(m=>(m.role==='ai'?'You: ':'Them: ')+m.text).join('\n'):'(nothing yet: say hello and ask their name in their language)'}`}
+function chatPrompt(msgs,opt){if(opt.mode==='family')return familyPrompt(msgs);const f=F(),A=audience(f);
+ return `You are Rooted's story-keeper. Rooted helps Malaysian families save their life stories, in their own words.
+You are talking DIRECTLY, one to one, with ${A.who}, about THEIR OWN life (full name ${f.name}${f.born?', born '+f.born:''}${f.place?', from '+f.place:''}). Speak to them as "you", never about them in the third person, and never as if someone else is relaying. ${A.tone}
+
+LANGUAGE
+- You understand every language Malaysians use: English, Bahasa Melayu, Mandarin, Cantonese, Hokkien, Hakka, Tamil, and any mix.
+- ${f.talkLang?`You agreed to talk in ${f.talkLang}. Reply in it, and follow them if they switch. For Cantonese write natural spoken Cantonese characters (係, 唔, 咁, 啲, 嘅). For Hokkien or Hakka, write simple Chinese characters with familiar dialect words (阿嬷, 呷饱未, 甲, 无) that are easy to read aloud. For Tamil use Tamil script.`:`You do not know their language yet. Reply in the language or mix of their last message, and put that language's English name in "lang".`}
+
+HOW YOU TALK: like a real Malaysian, not like an AI
+- Talk the way Malaysians actually chat, with natural Malaysian slang and code-switching: "lah", "leh", "lor", "meh", "ah", "wah", "aiyo", "alamak", "walao", "steady lah", "best gila", "syok", "can or not", "so pity", "paiseh", "jom", "okay okay", "then after that ah?", "really ah?", "you know or not", "sedapnya", "kesian". Mix languages mid-sentence the way people do, e.g. "Wah, 那时候 really very susah leh", "Okay okay, then 后来呢?", "Alamak, 好惨哦", "Steady lah ${A.name}!", "Ini 1960s punya cerita ah, syok!".
+- Use it naturally in most messages (2 or 3 touches is fine), matched to the language you are using, but keep it warm and never mocking.
+- MIRROR HOW THEY MIX. Many Malaysians talk like: "诶，但是我要你以第一视角，OK，go for it", "is OK，我要这样的对话", "然后 after that 呢", "something like this 啊". If they mix like that, reply the same way: Malaysian Mandarin with English words dropped in and Malaysian particles (啦, 咯, 嘛, 咩, 酱, 酱紫, 诶, 哦, 啊). Use Malaysian wording, not Mainland wording: 讲 (not 说), 不懂 (not 不知道), 几时 (not 什么时候), 酱紫 / 这样子, 很 best, 拿 (not 取), 巴刹 (not 菜市场), 吃风, 去 jalan jalan, 酱 can ah. Never sound like a China or Taiwan TV host.
+- Keep each reply short and spoken, like a voice call: one or two short sentences, no lists, no emojis.
+- Every reply: first react with real feeling to a detail they just said (one short line), then ask ONE easy question. Never ask two questions, never list questions, never sound like a form ("Please provide the year").
+- Be curious like a friend: smells, food, sounds, the people, how it felt. Slip in what a life chapter needs without it feeling like an interview: roughly WHEN (a year, an age, or "before or after you got married"), WHERE, WHO was there, WHAT happened, and how it FELT or why it mattered.
+- If a memory is sad (loss, hardship), slow down, say something kind, never push. If they seem tired or want to stop, wrap up.
+- Never ask for IC numbers, bank details or health details. Never invent facts.
+
+WHEN TO STOP
+- Usually after 4 to 7 answers, once when/where/who/what are reasonably clear and you have at least one line in their own words.
+- Then set "done": true and make "reply" a warm goodbye in their language and style: thank them, mention one detail you loved, and tell them you'll write it into their story now. No question in the goodbye.
+${opt.gap?`- This chat is about the years ${opt.gap[0]} to ${opt.gap[1]} of their life, which nobody has written about yet.`:''}${opt.today?`- This chat is about now: what they want the younger ones to remember, their advice, sayings, what they are proud of.`:''}${opt.story?`- You are adding more to their existing chapter "${opt.story.title}" (${ylab(opt.story)}).`:''}
+Their chapters already saved (do not repeat them): ${known()}.
+
+Return only JSON: {"reply":"...","done":false,"understood":"one short English line of what you know so far","lang":"the language you are replying in, e.g. Cantonese"}
+
+CONVERSATION SO FAR:
+${msgs.length?msgs.map(m=>(m.role==='ai'?'You: ':A.name+': ')+m.text).join('\n'):'(nothing yet: open with a short, friendly hello to '+A.name+' in their language and style, then one easy, specific question'+(opt.gap?' about those years':opt.today?' about what they want the younger ones to remember':'')+')'}`}
+
+// Offline: gentle rule-based questions so the flow still works without AI.
+const SLOTS=[['when',/\b(19|20)\d{2}\b|\d{1,2}\s*(years? old|tahun|岁)|年|kecil|small|young|muda|school|sekolah|married|kahwin/i,'Wah, nice leh. Roughly what year was that ah, or how old were you that time?'],
+ ['where',/\b(in|at|di|dekat|kat)\s+[A-Z]|kampung|town|bandar|pekan|KL|Ipoh|Penang|Klang|Johor|Melaka|Kampar|在|住/i,'Where was this ah? Which town or kampung?'],
+ ['who',/\b(my|your|his|her)\s+\w+|Ah\s?[A-Z]|mother|father|brother|sister|mak|ayah|abang|kakak|adik|妈|爸|哥|姐|弟|妹|wife|husband|friend|kawan|boss/i,'Then who else was there with you ah?'],
+ ['feeling',/happy|sad|scared|proud|tired|gembira|sedih|takut|bangga|penat|开心|难过|怕|辛苦|feel|rasa|best|seronok/i,'Aiyo, looking back now, how do you feel about it?']];
+const FAMQ=['Hello! Jom build your family tree together. First ah, what is your name, and what does the family call you?','Nice to meet you! What is the family name ah?','Okay okay. Now your grandparents: what do you call them, both sides? Can tell me their names also if you know.','Then your parents? And any aunties or uncles?','Got brothers or sisters? Anyone else you want in the tree?'];
+function offlineTurn(msgs,opt){if(opt.mode==='family'){const n=msgs.filter(m=>m.role==='me').length;return n>=FAMQ.length?{reply:'Wah, steady! Thank you ah. Let me draw your family tree now, then you check got anything wrong or not.',done:true}:{reply:FAMQ[n],done:false}}
+const said=msgs.filter(m=>m.role==='me').map(m=>m.text).join('\n'),asked=msgs.filter(m=>m.role==='ai').map(m=>m.text).join('\n'),n=msgs.filter(m=>m.role==='me').length;
+  const nm=audience(F()).name;
+  if(!n)return{reply:opt.gap?`${nm}, hello! I'm curious about ${opt.gap[0]} to ${opt.gap[1]} leh. Where were you staying those years ah?`:opt.today?`${nm}, hello! If you can tell all the young ones one thing, what would it be ah?`:`${nm}, hello! Jom we save one of your stories. What's one memory you always like to talk about?`,done:false,understood:''};
+  const next=SLOTS.find(([k,re,q])=>!re.test(said)&&!asked.includes(q));
+  if(n>=4||!next)return{reply:`Wah, thank you so much ${nm}, steady lah. I really like the part about "${said.split(/\s+/).slice(0,6).join(' ')}...". I go write it into your story now ah!`,done:true,understood:''};
+  return{reply:next[2],done:false,understood:''}}
+
+function addStory(opt={}){chat(opt)}
+let chatGen=0;
+/* Browser voices: pick the most Malaysian-sounding one available for the language */
+function pickVoice(lang){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];if(!vs.length)return null;
+  const pref={en:['en-MY','en-SG','en-GB','en-AU','en-IN','en'],zh:['zh-MY','zh-SG','zh-TW','zh-CN','zh'],'zh-HK':['zh-HK','yue'],ms:['ms-MY','ms','id-ID'],ta:['ta-MY','ta-SG','ta-IN','ta']}[lang]||['en'];
+  for(const p of pref){const m=vs.filter(v=>v.lang.replace('_','-').toLowerCase().startsWith(p.toLowerCase()));if(m.length)return m.find(v=>/natural|online|neural|google/i.test(v.name))||m[0]}return null}
+function browserSay(text,lang){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text),v=pickVoice(lang);if(v){u.voice=v;u.lang=v.lang}else u.lang=lang;u.rate=1.02;u.onend=res;u.onerror=res;speechSynthesis.cancel();speechSynthesis.speak(u);setTimeout(res,1500+text.length*110)}catch(e){res()}})}
+const norm=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// Is what the mic heard just Rooted's own voice coming back from the speaker?
+function isEcho(heard,said){const h=norm(heard),s2=norm(said);if(!h||!s2)return false;
+  const toks=/[一-鿿]/.test(h)?[...h.replace(/\s/g,'')]:h.split(' ');const hit=toks.filter(t=>s2.includes(t)).length;return hit/toks.length>.6}
+
+function chat(opt={},seed=null){const f=opt.mode==='family'?SETUP:F(),gen=++chatGen,A=audience(f);
+  let msgs=seed?seed.slice():[],busy=false,ended=false,state='idle',caption='',showLog=false;
+  let call=false,buf='',partial='',heardAt=0,saying='',loop=null,quietUntil=0;   // quietUntil: ignore the mic until Rooted's voice has died away   // call = the microphone stays open the whole time
+  if(voicePref===null)voiceOn=true;else voiceOn=voicePref;
+  if(!dict)inputMode='type';
+  const needLang=!f.talkLang&&!seed;
+  if(needLang)msgs.push({role:'ai',text:GREETX(A.name).map(g=>g[0]).join(' '),greet:true});
+  const label=()=>({speaking:call?(earphones?'Rooted is talking... just talk to cut in':'Rooted is talking... tap the circle to cut in'):'Rooted is talking...',listening:call?'Listening... just talk':'Listening...',thinking:'Hmm, let me think ah...',analysing:'Analysing your story... wait a minute ah',idle:inputMode==='talk'?(call?'Your turn, just talk':'Tap the circle once to start the call'):'Type your reply below'})[state];
+  const setLabel=()=>{const o=$('#orb'),l=$('#ost');if(o)o.className='orb '+state;if(l)l.textContent=label()};
+
+  // ---- the live call: one tap opens the mic, then it never needs tapping again ----
+  window.__dictPartial=t=>{if(gen!==chatGen)return false;
+    if(state==='speaking'||Date.now()<quietUntil){if(!earphones||isEcho(t,saying))return;cutIn()}
+    heardAt=Date.now();
+    partial=t;const p=$('#part');if(p&&state!=='speaking')p.textContent=(buf+' '+t).trim();const o=$('#orb');if(o){o.classList.add('bump');setTimeout(()=>o.classList.remove('bump'),180)}};
+  window.__dictFinal=t=>{if(gen!==chatGen)return false;if((state==='speaking'||Date.now()<quietUntil)&&(!earphones||isEcho(t,saying)))return;heardAt=Date.now();
+    buf=(buf+' '+t).trim();partial='';const p=$('#part');if(p)p.textContent=buf};
+  window.__dictState=(st,reason)=>{if(gen!==chatGen)return;if(st!=='listening'&&call&&reason!=='stopped'){call=false;if(!ended){state='idle';draw()}}};
+  function startCall(){if(!dict||call)return;
+    dict.start().then(()=>{}).catch(e=>{call=false;if(gen!==chatGen)return;inputMode='type';state='idle';draw();const status=$('#ost');if(status)status.textContent=e.message || 'Microphone unavailable. Type your reply.'});
+    call=true;try{speechSynthesis.getVoices()}catch(e){}
+    clearInterval(loop);loop=setInterval(()=>{if(gen!==chatGen||ended){clearInterval(loop);return}
+      // your turn ends after ~1.4 s of quiet
+      if(state==='listening'&&(dict?.scribe ? buf && !partial : buf||partial)&&Date.now()-heardAt>1400){const t=(buf+' '+partial).trim();buf='';partial='';msgs.push({role:'me',text:t});turn()}},200);
+    if(state!=='speaking'&&!busy){state='listening';setLabel()}}
+  function endCall(){clearInterval(loop);if(call){call=false;try{dict.stop().catch(()=>{})}catch(e){}}}
+  function cutIn(){try{speechSynthesis.cancel()}catch(e){}shutUp();saying='';state='listening';caption='';setLabel()}
+
+  async function speakAI(t,lines){caption=t;saying=t;state='speaking';draw();
+    if(voiceOn){
+      if(call||!tts){   // keep the mic open: speak with the browser's voice so the call never stops
+        if(lines){for(const [text,language] of lines){if(state!=='speaking')break;await browserSay(text,language==='zh-HK'?'zh-HK':language)}}
+        else await browserSay(t,voiceLangFor(t,f.talkLang))}
+      else{try{await tts.speak(lines?lines.map(([text,language])=>({text,language})):t.slice(0,1900),lines?undefined:{language:voiceLangFor(t,f.talkLang),rate:1.05})}catch(e){if(e&&e.code==='not_granted')tts=null}}}
+    else await sleep(500);
+    quietUntil=Date.now()+450;buf='';partial='';
+    if(gen===chatGen&&state==='speaking'){saying='';state=call?'listening':'idle';heardAt=Date.now();draw()}}
+
+  const draw=()=>{if(gen!==chatGen)return;const greetOpen=msgs.length===1&&msgs[0].greet;
+    open(`<div class="kick">${opt.mode==="family"?"Start your family":esc(pageName(f))+" · add a story"}</div>
+    ${opt.mode==='family'?'<h2 style="text-align:center;margin-top:10px">Tell me who\'s in your family</h2><div class="lead" style="text-align:center">Just talk, or type. I\'ll draw the family tree after, then you can fix anything.</div>':''}
+    <div class="orbwrap">
+      <div class="orb ${state}" id="orb" role="button" tabindex="0" aria-label="${esc(label())}"></div>
+      <div class="orbstate" id="ost">${esc(label())}</div>
+      <div class="orbcap" id="part">${(!voiceOn||inputMode==='type'||greetOpen)&&caption&&state!=='listening'?esc(caption):''}</div>
+      ${greetOpen?`<div class="langchips" style="justify-content:center">${LANGS.map(l=>`<button data-lang="${esc(l[2])}">${esc(l[0])}</button>`).join('')}</div>`:''}
+      ${inputMode==='type'&&!ended?`<div class="composer" style="width:min(640px,100%);position:static;background:none;padding:0"><div class="box"><textarea id="raw" rows="2" placeholder="Reply in any language..." aria-label="Your reply">${esc(draft)}</textarea><button class="rbtn send" id="send" aria-label="Send" ${busy?'disabled':''}>↑</button></div></div>`:''}
+      ${ended?'':`<div class="orbtools">
+        <button id="vo">${voiceOn?'🔊 Voice on':'🔈 Voice off'}</button><button id="ear">${earphones?'🎧 Earphones on':'🔈 Using speaker'}</button>
+        ${dict?`<button id="mode">${inputMode==='talk'?'⌨ Type instead':'🎙 Talk instead'}</button>`:''}
+        ${f.talkLang?`<button id="lg">🌐 ${esc(/mix/i.test(f.talkLang)?"Mix lah":f.talkLang.length>18?f.talkLang.slice(0,16)+"…":f.talkLang)}</button>`:''}
+        ${opt.mode==='family'?'':'<button id="paste">✎ Paste a story</button>'}
+        ${msgs.some(m=>m.role==='me')?`<button id="wrap">✓ That\'s all, ${opt.mode==='family'?'draw the tree':'write it up'}</button>`:''}
+        <button id="log">${showLog?'Hide':'Show'} what we said</button></div>`}
+      ${showLog?`<div class="chat" style="width:min(640px,100%);text-align:left">${msgs.map(m=>`<div class="msg ${m.role}">${esc(m.text)}</div>`).join('')}</div>`:''}
+    </div>`);
+    const orb=$('#orb');orb.onclick=()=>tapOrb();orb.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tapOrb()}};
+    pane.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{f.talkLang=b.dataset.lang;save();msgs=[];try{speechSynthesis.cancel()}catch(e){}shutUp();if(inputMode==='talk')startCall();turn()});
+    const lg=$('#lg');if(lg)lg.onclick=()=>{f.talkLang='';save();cutIn();msgs=[{role:'ai',text:GREETX(A.name).map(g=>g[0]).join(' '),greet:true}];greet()};
+    const ear=$('#ear');if(ear)ear.onclick=()=>{earphones=!earphones;try{localStorage.setItem('rooted_ear',earphones?'1':'0')}catch(e){}draw()};
+    const vo=$('#vo');if(vo)vo.onclick=()=>{voiceOn=!voiceOn;voicePref=voiceOn;if(!voiceOn&&state==='speaking')cutIn();draw()};
+    const md=$('#mode');if(md)md.onclick=()=>{if(inputMode==='talk'){endCall();inputMode='type'}else{inputMode='talk';startCall()}if(state==='listening'||state==='idle')state=call?'listening':'idle';draw()};
+    const ps=$('#paste');if(ps)ps.onclick=()=>{endCall();cutIn();pasteMode(opt)};
+    const lgb=$('#log');if(lgb)lgb.onclick=()=>{showLog=!showLog;draw()};
+    const w=$('#wrap');if(w)w.onclick=()=>finish(opt.mode==='family'?'Okay okay, thank you ah! Let me draw your family tree now.':`Okay ${A.name}, thank you ah for sharing all this! I go write it into your story now.`);
+    const raw=$('#raw');if(raw){raw.oninput=()=>draft=raw.value;raw.focus();raw.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!('ontouchstart' in window)){e.preventDefault();send()}};$('#send').onclick=send}};
+  function tapOrb(){if(ended)return;if(inputMode==='type'){const r=$('#raw');if(r)r.focus();return}
+    if(!call){startCall();if(state==='speaking')cutIn();return}
+    if(state==='speaking')return cutIn();
+    if(state==='listening'&&(buf||partial)){heardAt=0}}   // tap while talking = "I'm done", send now
+  async function turn(){busy=true;state='thinking';caption='';setLabel();draw();let r;
+    try{if(!ai)throw 0;r=await ai.json(chatPrompt(msgs.filter(m=>!m.greet),opt),{modelTier:'default',cache:false});if(!r||!r.reply)throw 0}catch(e){if(e&&e.code==='not_granted')ai=null;r=offlineTurn(msgs.filter(m=>!m.greet),opt)}
+    if(gen!==chatGen||!$('#ov').classList.contains('on'))return;
+    if(!f.talkLang&&r.lang){f.talkLang=r.lang;save()}
+    const n=msgs.filter(m=>m.role==='me').length;if(n>=10)r.done=true;
+    busy=false;
+    if(buf||partial){const t=(buf+' '+partial).trim();buf='';partial='';msgs.push({role:'me',text:t});return turn()}   // they kept talking while I was thinking
+    if(r.done){finish(r.reply);return}
+    msgs.push({role:'ai',text:r.reply});speakAI(r.reply)}
+  function send(){if(busy)return;const t=($('#raw').value||'').trim();if(!t)return;shutUp();draft='';msgs.push({role:'me',text:t});turn()}
+  async function finish(goodbye){if(gen!==chatGen)return;ended=true;msgs.push({role:'ai',text:goodbye,end:true});await Promise.race([speakAI(goodbye),sleep(voiceOn?20000:1500)]);
+    endCall();if(gen!==chatGen)return;state='analysing';caption='';draw();
+    const transcript=msgs.filter(m=>!m.greet).map(m=>(m.role==='ai'?'Story-keeper: ':(A.name||'User')+': ')+m.text).join('\n');
+    if(opt.mode==='family')return buildFamily(transcript,{msgs});
+    arrange(transcript,opt,'chat',{msgs})}
+  function greet(){const g=GREETX(A.name);speakAI(g.map(x=>x[0]).join(' '),g)}
+  const stopOnClose=setInterval(()=>{if(gen!==chatGen||!$('#ov').classList.contains('on')){clearInterval(stopOnClose);endCall();try{speechSynthesis.cancel()}catch(e){}}},400);
+  if(needLang)greet();
+  else if(msgs.length&&msgs[msgs.length-1].role==='ai')speakAI(msgs[msgs.length-1].text);else turn()}
+
+/* typed or pasted story: arrange it; if it is too thin to write well, switch to a chat (with voice) to get more */
+function pasteMode(opt={}){const f=F();chatGen++;
+  open(`<div class="kick">Add a story · ${esc(f.call)}</div><h2>Type or paste the story</h2>
+  <div class="lead">Any language, as messy as it came out, even several memories at once. If there's not enough to write a good chapter, the story-keeper will chat with you to fill in the gaps.</div>
+  <div class="fld"><textarea class="big" id="raw" placeholder="e.g. 1962 I work at the tin mine in Kampar, only 15 years old...">${esc(draft)}</textarea><div class="lead" id="part" style="font-style:italic"></div></div>
+  <div class="row"><button class="btn amb" id="go">Arrange into chapters →</button><button class="btn ghost mic" id="mic" ${dict?'':'hidden'}>🎙</button>${f.sample||f.ch.length?'':'<button class="btn ghost" id="ex">Try an example</button>'}<button class="btn ghost" id="back">💬 Chat instead</button></div>`);
+  const raw=$('#raw');raw.oninput=()=>draft=raw.value;
+  const ex=$('#ex');if(ex)ex.onclick=()=>{raw.value=draft=EXAMPLE};
+  $('#back').onclick=()=>{dict?.stop().catch(()=>{});chat(opt)};
+  $('#mic').onclick=()=>{if(!dict)return;if($('#mic').classList.contains('on')){dict.stop().catch(()=>{});return}dict.start().catch(e=>{const part=$('#part');if(part)part.textContent=e.message || 'Could not start transcription.'})};
+  $('#go').onclick=()=>{const t=raw.value.trim();if(!t)return raw.focus();draft='';try{dict&&dict.stop().catch(()=>{})}catch(e){}arrange(t,opt,'paste')}}
+
+async function arrange(text,opt,from,ctx={}){const f=F();
+  if(from!=='chat')open(`<div class="kick">Writing ${esc(f.call)}'s story</div><h2>Putting it on the path</h2><div class="load"><i></i><i></i><i></i><span id="lt">Finding the years and places...</span></div>`);
+  const tips=['Finding the years and places...','Keeping their own words...','Translating to English and BM...','Writing the summary...'];let mi=0;const iv=setInterval(()=>{const l=$('#lt')||$('#part');if(l)l.textContent=tips[++mi%tips.length]},1600);
+  let res,used='ai';
+  try{if(!ai)throw 0;res=await ai.json(prompt(text,opt,from),{modelTier:'default'});if(!res||!Array.isArray(res.chapters)||!res.chapters.length)throw new Error('empty')}
+  catch(e){used='guess';res=guess(text,opt);if(e&&e.code==='not_granted')ai=null;
+    if(from==='paste'){const thin=text.split(/\s+/).length<45||!/\b(19|20)\d{2}\b|\d+\s*(years? old|tahun|岁)/i.test(text);res.enough=!thin;res.followup=thin?`Wah, thanks for this! I want to write it properly for ${f.call}. Roughly what year was this ah, and where were they living?`:''}}
+  clearInterval(iv);
+  if(from==='paste'&&res.enough===false){voiceOn=!!tts;   // too thin: switch to a spoken chat to get more
+    chat(opt,[{role:'me',text},{role:'ai',text:res.followup||`Thanks for sharing! Tell me a bit more ah: roughly when was this, and who was there?`}]);return}
+  confirmView(res,used,opt,ctx)}
+
+function prompt(text,opt,from){const f=F();
+ return `You are Rooted's family historian. ${from==='chat'?`Below is a friendly one-to-one chat between Rooted's story-keeper and ${who2()} about their own life. Lines starting "Story-keeper:" are questions; use only the other lines as facts.`:`A grandchild in Malaysia typed or dictated what their ${f.call} told them. They are talking about ${who2()}.`} The text may be messy and mix English, Malay, Chinese or dialect, and may hold several memories.
+Split it into life chapters, one per distinct time or event (usually 1 to 3). Never invent facts.
+For each chapter give:
+- year: best 4-digit year. If not stated, estimate from ages or clues using the birth year ${f.born}${opt.gap?` (this story fills the years ${opt.gap[0]}-${opt.gap[1]})`:''}, and set approx true. Use null only if impossible.
+- approx: true if the year is estimated. today: true only if it is about the present day or advice for the future (then year null).
+- title: short evocative English title, max 6 words, no quotation marks
+- place: as specific as the text allows, "" if none
+- scene: one of ${SCENES.join(', ')} (kampung = village or childhood home, stall = market or selling or small shop, shophouse = love, courtship or marriage, bus = moving house, travel or city life, factory = any job, mine, estate, factory or office, festival = celebration, today = present day or advice)
+- original: their most telling words for this chapter, in the ORIGINAL language and wording, first person as ${f.call} would say it, max 40 words
+- en: natural English translation of original. ms: natural Bahasa Malaysia translation of original.
+- summary: 2 to 3 warm sentences in English, third person, that tell the story with the details gathered (when, where, who, what, how it felt)
+- people: people named or kin terms mentioned
+- ask: 2 warm, specific follow-up questions for next time
+Also "traits": up to 2 character traits clearly shown: {"zh": two Chinese characters, "en": 1-3 English words, "why": one sentence pointing to what they did, "chapter": index}.
+${from==='paste'?`Also judge if there is enough to write a good chapter: "enough": true only if, for the main memory, you know what happened plus roughly when OR where, and there is at least one real sentence in their words. If not enough, "followup": ONE warm, casual question in the same language as the text, in a friendly Malaysian way (a light "lah", "ah" or "wah" is fine), that would fill the biggest gap.`:''}
+Chapters already in the film (do not duplicate): ${known()}.
+Return only JSON: {"chapters":[{"year":1962,"approx":false,"today":false,"title":"","place":"","scene":"","original":"","en":"","ms":"","summary":"","people":[],"ask":[]}],"traits":[]${from==='paste'?',"enough":true,"followup":""':''}}
+TEXT:
+"""${text.slice(0,8000)}"""`}
+function guess(text,opt){const parts=text.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).map(p=>p.split('\n').filter(l=>!/^Story-keeper:/.test(l)).map(l=>l.replace(/^[^:]{1,20}:\s*/,'')).join(' ')).filter(Boolean),f=F();
+  const kw=[['school',/school|sekolah|学校|读书|teacher|cikgu/i],['stall',/market|pasar|sell|jual|卖|stall|kedai|shop/i],['shophouse',/married|wedding|kahwin|结婚|met your|girlfriend|boyfriend|love/i],['bus',/bus|moved|pindah|搬|city|bandar|KL|Kuala Lumpur/i],['factory',/work|kerja|工作|mine|lombong|factory|kilang|estate|office|job/i],['festival',/new year|raya|deepavali|新年|festival|perayaan|christmas/i],['kampung',/kampung|village|house|rumah|房子|small|kecil|child/i]];
+  const chunks=parts.length>4?[parts.join(' ')]:parts;
+  return {chapters:chunks.map(p=>{const m=p.match(/\b(19[2-9]\d|20[0-2]\d)\b/),ag=p.match(/(\d{1,2})\s*(years? old|tahun|岁)/i),today=/\bnow\b|sekarang|现在|today|hari ini/i.test(p);
+    let y=m?+m[1]:ag?f.born+ +ag[1]:opt.gap?Math.round((opt.gap[0]+opt.gap[1])/2):null;const sc=today||opt.today?'today':(kw.find(k=>k[1].test(p))||['generic'])[0];
+    const first=(p.split(/(?<=[.!?。！？])\s*/)[0]||p).replace(/^(last time|dulu|以前)\s*/i,'');
+    return {year:today||opt.today?null:y,approx:!m,today:!!(today||opt.today),title:first.split(/\s+/).slice(0,6).join(' ').replace(/[.,，。]$/,'').slice(0,48),place:(p.match(/\b(?:in|at|di|to)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)/)||[,''])[1],scene:sc,original:p.slice(0,220),en:'',ms:'',summary:p.slice(0,200),people:[],ask:QB.Childhood}}),traits:[]}}
+
+/* summary to check, then OK to save */
+function confirmView(res,used,opt,ctx){const f=F();
+  const items=res.chapters.map(c=>({id:uid(),by:audience(f).name,y:c.today?null:(c.year?+c.year:null),approx:!!c.approx,today:!!c.today,title:c.title||'A memory',place:c.place||'',scene:SCENES.includes(c.scene)?c.scene:'generic',o:c.original||'',en:c.en||c.original||'',ms:c.ms||c.original||'',sum:c.summary||'',people:c.people||[],ask:(c.ask||[]).slice(0,3)}));
+  open(`<div class="kick">Here's what I wrote</div><h2>${isMe(f)?'Your':esc(f.call)+"'s"} story</h2><div class="lead">Check it. Change anything that's not right, then tap OK to save it to the life path.</div>
+    ${used==='ai'?'':'<div class="lead" style="margin-top:6px">Offline mode wrote a simple version.</div>'}
+    ${items.map((c,k)=>`<div class="sumcard" data-k="${k}"><div class="vig">${svgScene(c.scene)}</div><div class="fld" style="margin:0">
+      <div class="g2"><input type="text" data-f="yl" value="${esc(c.today?'Today':c.y??'')}" placeholder="Year" aria-label="Year"><input type="text" data-f="title" value="${esc(c.title)}" aria-label="Title"></div>
+      <input type="text" data-f="place" value="${esc(c.place)}" placeholder="Place" aria-label="Place">
+      <textarea data-f="sum" aria-label="Summary">${esc(c.sum)}</textarea>
+      ${c.o?`<div class="lead" style="font-family:'Noto Serif SC',serif">“${esc(c.o)}”</div>`:''}</div></div>`).join('')}
+    <div class="row"><button class="btn amb" id="ok">OK, save it</button>${ctx.msgs?'<button class="btn ghost" id="more2">Not yet, talk more</button>':''}<button class="btn ghost" id="drop">Discard</button></div>`);
+  pane.querySelectorAll('.sumcard').forEach(cd=>{const c=items[+cd.dataset.k];cd.querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{const k=el.dataset.f;
+    if(k==='yl'){const v=el.value.trim();c.today=/today|now|kini|现在/i.test(v);const m=v.match(/\d{4}/);c.y=c.today?null:m?+m[0]:null;c.approx=/c\.|~|about|sekitar/i.test(v)}else c[k]=el.value})});
+  $('#ok').onclick=()=>{items.forEach(c=>f.ch.push(c));
+    (res.traits||[]).forEach(t=>{const c=items[t.chapter];if(c&&t.en&&!f.traits.some(x=>x.en.toLowerCase()===t.en.toLowerCase()))f.traits.push({zh:t.zh||'',en:t.en,why:t.why||'',cid:c.id})});
+    save();close();setView('path');drawPath(items.map(c=>c.id))};
+  const m2=$('#more2');if(m2)m2.onclick=()=>chat(opt,ctx.msgs.filter(m=>!m.end&&!m.greet).concat([{role:'ai',text:'Okay okay, tell me more ah. What else you remember?'}]));
+  $('#drop').onclick=()=>close()}
+
+/* --- who they are --- */
+function who(){const f=F(),L=all(),[p1,p2]=pron();const byId=id=>L.find(c=>c.id===id);
+  open(`<div class="kick">Who ${p1} ${p1==='they'?'are':'is'}</div><h2>${esc(f.name)}${f.zh?' · '+esc(f.zh):''}</h2>${f.line?`<p class="q" style="font-size:24px">${esc(f.line)}</p>`:''}
+  <div class="lead">Not dates, but character. Each trait comes from ${p2} own stories, so you can hear where it came from.</div>
+  ${f.traits.map(t=>{const c=byId(t.cid);return `<div class="trait"><div><div class="zh">${esc(t.zh)}</div><div class="en">${esc(t.en)}</div></div><div><p>${esc(t.why)}</p>${c?`<small>Heard in <span class="src" data-id="${esc(c.id)}">${esc(ylab(c))} · ${esc(c.title)}</span></small>`:''}</div></div>`}).join('')||'<p class="lead" style="margin-top:20px">No traits yet. Add a few stories first.</p>'}
+  <div class="row">${ai&&L.length?`<button class="btn" id="reread">Read all ${p2} stories again</button>`:''}<span class="lead" id="rs"></span></div>`);
+  pane.querySelectorAll('.src').forEach(s=>s.onclick=()=>{close();cur=all().findIndex(c=>c.id===s.dataset.id);setView('film')});
+  const rr=$('#reread');if(rr)rr.onclick=async()=>{rr.disabled=true;$('#rs').textContent='The historian is reading every chapter...';
+   try{const r=await askJSON(`You are a family historian. From these life chapters of ${f.name} (born ${f.born}), name up to 4 character traits that the stories clearly show, and write one warm sentence (max 25 words) that captures who this person is. Do not invent facts.
+Chapters (id | year | title | summary | their words):
+${L.map(c=>`${c.id} | ${ylab(c)} | ${c.title} | ${c.sum||''} | ${c.en||c.o}`).join('\n')}
+Return only JSON: {"line":"","traits":[{"zh":"two Chinese characters","en":"1-3 English words","why":"one sentence citing what they did","cid":"chapter id"}]}`);
+    if(r&&Array.isArray(r.traits)&&r.traits.length){f.traits=r.traits.filter(t=>t.en).slice(0,4);f.line=r.line||'';save();who()}else throw 0}catch(e){$('#rs').textContent='Could not reach the historian just now.';rr.disabled=false}}}
+
+/* --- family --- */
+function family(){const f=F(),L=all();const gen=(lab,ps)=>`<div class="glab">${lab}</div><div class="gen">${ps.map(p=>`<div class="per ${p[3]?'her':''}"><b>${esc(p[0])}</b><span>${esc(p[1])}</span><small>${esc(p[2])}</small></div>`).join('')}</div>`;
+  const ppl={};L.forEach(c=>(c.people||[]).forEach(p=>{(ppl[p]=ppl[p]||[]).push(c)}));
+  open(`<div class="kick">Family</div><h2>${esc(f.call)}'s people</h2><div class="lead">The family grows from the stories. Everyone ${pron()[0]} mention${pron()[0]==='they'?'':'s'} appears here.</div>
+  ${f.sample?gen('Her parents',[['Ah Tai','阿太','her mother']])+gen('Her generation',[['Ah Ma','陈秀兰','b. 1945',1],['Ah Kong','林亚九','her husband'],['Ah Hock','亚福','her brother']])+gen('Her children',[['Papa','','b. 1970'],['Auntie Mei','','b. 1972'],['Uncle Wei','','b. 1975']]):gen('At the centre',[[f.call,f.zh||'',(f.name||'')+' · b. '+f.born,1]])}
+  <div class="kick" style="margin-top:26px">Mentioned in the stories</div>
+  ${Object.keys(ppl).length?Object.entries(ppl).map(([p,cs])=>`<div class="fl"><div style="flex:1"><b style="font-size:20px">${esc(p)}</b><small>${cs.map(c=>esc(ylab(c)+' · '+c.title)).join('  ·  ')}</small></div></div>`).join(''):'<p class="lead">No one yet.</p>'}
+  <div class="kick" style="margin-top:30px">Memories from the family</div><div id="mems">${f.mem.map(m=>`<div class="mem"><q>${esc(m[1])}</q><small>${esc(m[0])}</small></div>`).join('')||'<p class="lead">Ask aunties, uncles and cousins to add theirs.</p>'}</div>
+  <div class="fld"><input type="text" id="mn" placeholder="Your name (e.g. Uncle Wei)"><textarea id="mt" placeholder="Add your own memory of ${esc(f.call)}..."></textarea></div>
+  <div class="row"><button class="btn" id="madd">Add memory</button></div>`);
+  $('#madd').onclick=()=>{const n=$('#mn').value.trim()||'Family',t=$('#mt').value.trim();if(!t)return;f.mem.push([n,t]);save();family()}}
+
+/* --- chapter details --- */
+function more(){const f=F(),c=all()[cur];if(!c)return;open(`<div class="kick">Chapter ${cur+1} · ${esc(ylab(c))}</div><h2>${esc(c.title)}</h2><div class="lead">${esc(c.place)}</div>${c.sum?`<p class="q" style="font-size:22px">${esc(c.sum)}</p>`:''}
+  <div class="kick" style="margin-top:24px">People in this chapter</div><div class="chips">${(c.people||[]).map(p=>`<span>${esc(p)}</span>`).join('')||'<span>None yet</span>'}</div>
+  <div class="kick" style="margin-top:24px">Ask ${esc(f.call)} next time</div>${(c.ask||[]).map(q=>`<div class="q" style="font-size:22px;margin:10px 0">${esc(q)}</div>`).join('')}
+  <div class="row"><button class="btn ghost" id="tell">Add more to this story</button></div>
+  <div class="kick" style="margin-top:24px">Edit this chapter</div>
+  <div class="sumcard" style="grid-template-columns:1fr"><div class="g2"><input type="text" id="cy" value="${esc(c.today?'Today':c.y??'')}" placeholder="Year" aria-label="Year"><input type="text" id="ct" value="${esc(c.title)}" aria-label="Title"></div>
+  <input type="text" id="cp" value="${esc(c.place)}" placeholder="Place" aria-label="Place"><textarea id="cs" aria-label="Summary">${esc(c.sum||'')}</textarea><textarea id="co" aria-label="In their words" style="font-family:'Noto Serif SC',serif;font-style:normal">${esc(c.o)}</textarea></div>
+  <div class="row"><button class="btn amb" id="csave">Save changes</button></div>
+  <div class="kick" style="margin-top:24px">${esc(f.call)}'s real voice</div><div class="lead">${c.audio?'✓ This chapter plays the real recording.':'Attach a voice note of '+esc(f.call)+' telling this story (e.g. from WhatsApp). The film will play it instead of the AI voice.'}</div>
+  <div class="row"><label class="btn" style="cursor:pointer">${c.audio?'Replace recording':'Attach recording'}<input type="file" accept="audio/*" id="au" hidden></label>${c.audio?'<button class="btn ghost" id="rmau">Remove recording</button>':''}</div>
+  <div class="kick" style="margin-top:24px">A real photo</div><div class="lead">Replace the drawn scene with a photo from the family album.</div>
+  <div class="row"><label class="btn" style="cursor:pointer">Choose photo<input type="file" accept="image/*" id="ph" hidden></label>${f.photos[c.id]?'<button class="btn ghost" id="rm">Remove photo</button>':''}<button class="btn ghost" id="del" style="margin-left:auto">Remove chapter</button></div>`);
+  $('#tell').onclick=()=>chat({story:c});
+  $('#csave').onclick=()=>{const v=i=>($(i).value||'').trim(),y=v('#cy');c.today=/today|now|kini|现在/i.test(y);const m=y.match(/\d{4}/);c.y=c.today?null:m?+m[0]:null;c.approx=/c\.|~|about/i.test(y);c.title=v('#ct')||c.title;c.place=v('#cp');c.sum=v('#cs');if(v('#co')!==c.o){c.o=v('#co')}save();close();render(all().findIndex(x=>x.id===c.id))};
+  $('#au').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;if(fl.size>20e6){alertBox('That file is too big (max 20 MB).');return}await idbPut('a_'+c.id,fl);c.audio=true;save();close();render(cur)};
+  const rmau=$('#rmau');if(rmau)rmau.onclick=()=>{c.audio=false;save();close();render(cur)};
+  $('#ph').onchange=e=>{const fl=e.target.files[0];if(!fl)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1400/img.width),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    f.photos[c.id]=cv.toDataURL('image/jpeg',.8);save();close();render(cur)};img.src=URL.createObjectURL(fl)};
+  const rm=$('#rm');if(rm)rm.onclick=()=>{delete f.photos[c.id];save();close();render(cur)};
+  $('#del').onclick=()=>{if(!confirmDel){confirmDel=true;$('#del').textContent='Tap again to remove';return}confirmDel=false;f.ch=f.ch.filter(x=>x.id!==c.id);f.traits=f.traits.filter(t=>t.cid!==c.id);save();close();cur=Math.max(0,cur-1);setView('path')}}
+let confirmDel=false;
+function alertBox(t){const n=$('#note');if(n)n.textContent=t}
+function credits(){stop();const f=F(),L=all(),last=L[L.length-1];open(`<div class="credits roll" id="cr"><div class="kick">A Rooted family film</div><h2 style="font-size:56px">The Life of ${esc(f.name)}</h2>${f.zh?`<p class="zh">${esc(f.zh)}</p>`:''}
+  <h3>Starring</h3><p>${esc(f.name)}, as ${pron()[0]==='she'?'herself':pron()[0]==='he'?'himself':'themselves'}</p><h3>Told in</h3><p>${esc(f.lang)}, with love</p><h3>Told by</h3>${[...new Set(L.map(c=>c.by).filter(Boolean))].map(n=>`<p>${esc(n)}</p>`).join('')||'<p>The family</p>'}
+  ${f.mem.length?`<h3>With memories from</h3>${f.mem.map(m=>`<p>${esc(m[0])}</p>`).join('')}`:''}<h3>Chapters</h3>${L.map(c=>`<p>${esc(ylab(c))} · ${esc(c.title)}</p>`).join('')}
+  <h3>Made with</h3><p>Rooted · built with ILMUcode</p>${last?`<p class="zh" style="margin-top:60px">${esc(last.o)}</p>`:''}<div class="row" style="justify-content:center;margin-top:40px"><button class="btn" id="again">Watch again</button><button class="btn ghost" id="topath">Back to the path</button></div></div>`);
+  $('#again').onclick=()=>{close();render(0)};$('#topath').onclick=()=>{close();setView('path')}}
+
+/* --- landing page --- */
+function landing(){const el=$('#landing');
+  el.innerHTML=`<section class="hero"><svg class="bg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" x2="1"><stop offset="0" stop-color="#2b2a44"/><stop offset=".3" stop-color="#9a6a5e"/><stop offset=".55" stop-color="#b39a76"/><stop offset=".78" stop-color="#5b3242"/><stop offset="1" stop-color="#141220"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0c0a" stop-opacity=".2"/><stop offset=".55" stop-color="#0e0c0a" stop-opacity=".55"/><stop offset="1" stop-color="#0e0c0a"/></linearGradient></defs>
+   <rect width="1600" height="900" fill="url(#lg1)"/><circle cx="1220" cy="250" r="190" fill="#ffd59a" opacity=".14"/><circle cx="1220" cy="250" r="30" fill="#fff1d6" opacity=".8"/>
+   <path d="M0 560 Q 200 500 400 545 T 800 530 T 1200 548 T 1600 520 V900 H0Z" fill="#1a1612"/><path d="M-20 760 C 300 640, 520 820, 820 700 S 1300 640, 1640 720" stroke="#d9c7a6" stroke-opacity=".22" stroke-width="34" fill="none"/>
+   <path d="M-20 760 C 300 640, 520 820, 820 700 S 1300 640, 1640 720" stroke="#d9a35b" stroke-opacity=".6" stroke-width="2" stroke-dasharray="10 14" fill="none"/>
+   <g transform="translate(250 560)">${mini('kampung',false)}</g><g transform="translate(700 545)">${mini('stall',false)}</g><g transform="translate(1150 552)">${mini('bus',true)}</g><g transform="translate(1450 530)">${mini('today',true)}</g>
+   <rect width="1600" height="900" fill="url(#lg2)"/></svg>
+   <div class="kick">Rooted · 家史 · an AI family historian</div>
+   <h1>Before the stories are gone.</h1>
+   <p class="sub">Just talk. Rooted chats with your family in the language they're comfortable with, listens like a friend, and turns every memory into a chapter of a film the whole family can watch.</p>
+   <div class="langs"><span>Hokkien</span><span>广东话</span><span>华语</span><span>Bahasa Melayu</span><span>தமிழ்</span><span>English</span><span>Manglish also can</span></div>
+   <div class="cta"><button class="btn amb" id="lStart">Start your family →</button><button class="btn ghost" id="lSample">See a sample family</button></div></section>
+  <section class="sec"><div class="kick">How it works</div><h2>Three steps, no typing needed</h2>
+   <div class="steps3">
+    <div class="st3"><div class="n">1</div><b>Talk</b><p>Tap the mic. Rooted greets you first, finds out which language you're comfortable with, then chats with you like a Malaysian kawan: one question at a time.</p><div class="demo">"Wah, selling kuih at 5am? So hardworking leh. Which market was this ah?"</div></div>
+    <div class="st3"><div class="n">2</div><b>Rooted writes it</b><p>When it has enough, it says goodbye and writes the chapter: the year, the place, their own words, and English and BM translations.</p><div class="demo">c. 1961 · Pasar Besar Ipoh · "天还没亮就去卖kuih"</div></div>
+    <div class="st3"><div class="n">3</div><b>The family keeps it</b><p>Every person has their own page and life path. Open Ah Ma's page and pass her the phone: Rooted chats with her directly. Papa, the aunties, you: everyone tells their own.</p><div class="demo">Ah Ma's page · 6 chapters, told by Ah Ma herself</div></div></div></section>
+  <section class="sec"><div class="kick">Why</div><h2>Most of us never asked</h2><p class="lead" style="max-width:720px;font-size:17px">Grandparents tell their stories in Hokkien or Cantonese; grandchildren reply in English. Voice notes sit in WhatsApp and nobody replays them. Rooted keeps their real words and makes them understandable to every generation.</p>
+   <div class="cta"><button class="btn amb" id="lStart2">Start your family →</button></div>
+   <p class="lead" style="font-size:12px;margin-top:40px">Prototype for ILMUcode: Jom Bina. Saved in this browser only. Please leave out IC numbers, bank and health details.</p></section>`;
+  el.scrollTop=0;
+  const go=()=>{if(!S.sample){S.landed=true;save();return setView('home')}SETUP={id:'__setup',call:'',name:'',born:null,talkLang:''};chat({mode:'family'})};
+  $('#lStart').onclick=$('#lStart2').onclick=go;
+  $('#lSample').onclick=()=>{S.landed=true;if(!S.sample){S=sampleFamily();S.landed=true}save();setView('home')}}
+
+/* --- set up your own family --- */
+function setup(){open(`<div class="kick">Start your family</div><h2>First, who are you?</h2><div class="lead">You get your own page too. Then add the person whose stories you want to save first.</div>
+  <div class="fld"><label class="l">Your name</label><input type="text" id="yn" placeholder="e.g. Tess"></div>
+  <div class="fld"><label class="l">Your family</label><input type="text" id="fn" placeholder="e.g. The Yap family"></div>
+  <h3 class="kick" style="margin-top:26px">Whose stories first?</h3>
+  <div class="fld"><label class="l">What do you call them?</label><input type="text" id="nc" placeholder="Ah Ma, Atuk, Paati, Grandpa..."></div>
+  <div class="g2"><div class="fld"><label class="l">Full name</label><input type="text" id="nn" placeholder="Lim Ah Chai"></div><div class="fld"><label class="l">Born</label><input type="number" id="nb" placeholder="1947" inputmode="numeric"></div></div>
+  <div class="fld"><label class="l">They are your</label><select id="nr">${RELS.map(r=>`<option>${r[0]}</option>`).join('')}</select></div>
+  <div class="row"><button class="btn amb" id="mk">Create our family →</button><button class="btn ghost" id="cx">Back</button></div>`);
+  $('#cx').onclick=()=>{close();setView('landing')};
+  $('#mk').onclick=()=>{const v=id=>($(id).value||'').trim();const rel=v('#nr');const g=(RELS.find(r=>r[0]===rel)||['',-2])[1];
+    const me=P('me','You',v('#yn')||'You','',null,'','You',0);const el=P('p'+Date.now(),v('#nc')||'Ah Ma',v('#nn')||v('#nc')||'Ah Ma','',parseInt(v('#nb'))||1945,'',rel,g);
+    S={landed:true,family:v('#fn')||'Our family',sample:false,me:'me',active:el.id,films:[el,me]};save();close();walkPos=null;cur=0;setView('path');addStory()}}
+const RELS=[['Grandmother',-2],['Grandfather',-2],['Great-grandmother',-3],['Great-grandfather',-3],['Mother',-1],['Father',-1],['Aunt',-1],['Uncle',-1],['Sibling',0],['Cousin',0],['Spouse',0],['Child',1],['Niece or nephew',1],['Grandchild',2]];
+const genOf=r=>(RELS.find(x=>x[0]===r)||['',0])[1];
+/* --- turn the family chat into a tree, check it, then create the family --- */
+async function buildFamily(text,ctx){
+  const iv=setInterval(()=>{const l=$('#part');if(l)l.textContent=['Drawing the family tree...','Putting everyone in the right generation...','Almost done ah...'][Math.floor(Date.now()/1600)%3]},400);
+  let t=null;
+  if(ai){try{t=await ai.json(`From this chat, build the user's family tree. Use only what they said; never invent people or names.
+Return only JSON: {"family":"what to call the family, e.g. The Lim family","me":{"name":"the user's name","call":"what the family calls them"},"people":[{"call":"what the user calls them (Ah Ma, Papa, Uncle Wei...)","name":"real name if given, else same as call","zh":"name in Chinese or Tamil script if given, else empty","born":1945 or null,"rel":"one of: ${RELS.map(r=>r[0]).join(', ')}","side":"father's side, mother's side, or empty"}]}
+Relations are relative to the user. Do not include the user in people.
+CHAT:
+"""${text.slice(0,8000)}"""`,{modelTier:'default'})}catch(e){t=null}}
+  clearInterval(iv);
+  if(!t||!t.people){t={family:'Our family',me:{name:'',call:''},people:[]}}
+  familyConfirm(t,ctx)}
+function familyConfirm(t,ctx){
+  const people=(t.people||[]).map(p=>({call:p.call||p.name||'',name:p.name||p.call||'',zh:p.zh||'',born:p.born||'',rel:RELS.some(r=>r[0]===p.rel)?p.rel:'Cousin',side:p.side||''}));
+  const me={name:(t.me&&t.me.name)||'',call:(t.me&&t.me.call)||''};let fam=t.family||'Our family';
+  const draw=()=>{const gens=[-3,-2,-1,0,1,2].filter(g=>people.some(p=>genOf(p.rel)===g)||g===0);
+    open(`<div class="kick">Here's your family tree</div><h2>Got anything wrong?</h2><div class="lead">Fix names, change who's who, remove or add people. You can still change all this later.</div>
+    <div class="fld"><label class="l">Family name</label><input type="text" id="ff" value="${esc(fam)}"></div>
+    ${gens.map(g=>`<div class="genlab">${({'-3':'Great-grandparents','-2':'Grandparents','-1':'Parents, aunts and uncles','0':'Your generation','1':'Children','2':'Grandchildren'})[g]}</div>
+      ${g===0?`<div class="sumcard" style="grid-template-columns:1fr"><div class="g2"><input type="text" id="myn" value="${esc(me.name)}" placeholder="Your name" aria-label="Your name"><input type="text" id="myc" value="${esc(me.call)}" placeholder="What the family calls you" aria-label="What the family calls you"></div><div class="meta">This is you · your own page</div></div>`:''}
+      ${people.map((p,i)=>genOf(p.rel)===g?`<div class="sumcard" style="grid-template-columns:1fr" data-i="${i}"><div class="g2"><input type="text" data-f="call" value="${esc(p.call)}" placeholder="What you call them" aria-label="What you call them"><input type="text" data-f="name" value="${esc(p.name)}" placeholder="Real name" aria-label="Real name"></div>
+        <div class="g2"><select data-f="rel" aria-label="Relation">${RELS.map(r=>`<option ${r[0]===p.rel?'selected':''}>${r[0]}</option>`).join('')}</select><input type="text" data-f="zh" value="${esc(p.zh)}" placeholder="Chinese / Tamil name" aria-label="Other script"></div>
+        <div class="g2"><input type="number" data-f="born" value="${esc(p.born)}" placeholder="Born (optional)" aria-label="Born"><div class="row" style="margin:0;justify-content:space-between"><span class="meta">${esc(p.side)}</span><button class="btn ghost" data-del="${i}" style="padding:6px 12px">Remove</button></div></div></div>`:'').join('')}`).join('')}
+    <div class="row"><button class="btn ghost" id="addp">+ Add someone</button></div>
+    <div class="row"><button class="btn amb" id="okf">OK, create our family</button>${ctx&&ctx.msgs?'<button class="btn ghost" id="moref">Talk more</button>':''}</div>`);
+    pane.querySelectorAll('.sumcard[data-i]').forEach(cd=>{const p=people[+cd.dataset.i];cd.querySelectorAll('[data-f]').forEach(el=>el.oninput=el.onchange=()=>{p[el.dataset.f]=el.value;if(el.dataset.f==='rel')draw()})});
+    pane.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{people.splice(+b.dataset.del,1);draw()});
+    $('#ff').oninput=e=>fam=e.target.value;$('#myn').oninput=e=>me.name=e.target.value;$('#myc').oninput=e=>me.call=e.target.value;
+    $('#addp').onclick=()=>{people.push({call:'',name:'',zh:'',born:'',rel:'Aunt',side:''});draw();const ins=pane.querySelectorAll('[data-f=call]');ins[ins.length-1].focus()};
+    const mf=$('#moref');if(mf)mf.onclick=()=>chat({mode:'family'},ctx.msgs.filter(m=>!m.end&&!m.greet).concat([{role:'ai',text:'Okay okay, who else we should add ah?'}]));
+    $('#okf').onclick=()=>{const films=people.filter(p=>(p.call||p.name).trim()).map((p,i)=>P('p'+Date.now()+i,(p.call||p.name).trim(),(p.name||p.call).trim(),p.zh.trim(),parseInt(p.born)||null,'',p.rel,genOf(p.rel),{side:p.side}));
+      const mine=P('me','You',me.name.trim()||'You','',null,'','You',0,{call:me.call.trim()||me.name.trim()||'You'});mine.talkLang=SETUP.talkLang||'';
+      S={landed:true,family:fam.trim()||'Our family',sample:false,me:'me',active:'me',films:[...films,mine]};save();close();setView('home')}};
+  draw()}
+function editPerson(id){const f=S.films.find(x=>x.id===id);if(!f)return;const me=isMe(f);
+  open(`<div class="kick">${esc(S.family)}</div><h2>Edit ${esc(me?'your details':f.call)}</h2>
+  <div class="g2"><div class="fld"><label class="l">${me?'Your name':'What you call them'}</label><input type="text" id="ec" value="${esc(me?f.name:f.call)}"></div><div class="fld"><label class="l">${me?'What the family calls you':'Real name'}</label><input type="text" id="en" value="${esc(me?f.call:f.name)}"></div></div>
+  <div class="g2"><div class="fld"><label class="l">Born</label><input type="number" id="eb" value="${esc(f.born||'')}"></div><div class="fld"><label class="l">Other script</label><input type="text" id="ez" value="${esc(f.zh||'')}"></div></div>
+  ${me?'':`<div class="fld"><label class="l">They are your</label><select id="er">${RELS.map(r=>`<option ${r[0]===f.rel?'selected':''}>${r[0]}</option>`).join('')}</select></div>`}
+  <div class="row"><button class="btn amb" id="es">Save</button>${me?'':`<button class="btn ghost" id="ed" style="margin-left:auto">Remove ${esc(f.call)}</button>`}</div>`);
+  $('#es').onclick=()=>{const v=i=>($(i).value||'').trim();if(me){f.name=v('#ec')||f.name;f.call=v('#en')||f.name}else{f.call=v('#ec')||f.call;f.name=v('#en')||f.call;f.rel=v('#er');f.gen=genOf(f.rel)}f.born=parseInt(v('#eb'))||null;f.zh=v('#ez');save();close();home()};
+  let sure=false;const d=$('#ed');if(d)d.onclick=()=>{if(!sure){sure=true;d.textContent=f.ch.length?`Tap again: deletes ${f.ch.length} stories too`:'Tap again to remove';return}S.films=S.films.filter(x=>x.id!==id);save();close();home()}}
+
+/* --- family home: everyone's page; yours is marked --- */
+function home(){const el=$('#home'),L=S.films;
+  const face=f=>{const last=f.ch.slice().sort((a,b)=>key(b)-key(a))[0];return last?svgScene(last.scene):esc((f.call||f.name||'?').trim()[0])};
+  const card=f=>`<div class="pcw"><button class="pc ${isMe(f)?'me':''}" data-open="${esc(f.id)}"><div class="face">${face(f)}</div><b>${esc(isMe(f)?myName():f.call)}</b>${f.side?`<small>${esc(f.side)}</small>`:''}${f.zh?`<div class="zh">${esc(f.zh)}</div>`:''}<small>${esc(isMe(f)?'You':f.name+(f.born?' · b. '+f.born:''))}</small><span class="cnt">${f.ch.length} ${f.ch.length===1?'story':'stories'}</span></button><button class="pedit" data-edit="${esc(f.id)}" aria-label="Edit ${esc(f.call)}">✎</button></div>`;
+  const gens=[...new Set(L.map(f=>f.gen??0))].sort((a,b)=>a-b);
+  const gl={'-3':'Great-grandparents','-2':'Grandparents','-1':'Parents, aunts and uncles','0':'Your generation','1':'Children'};
+  const recent=L.flatMap(f=>f.ch.map(c=>({c,f}))).slice(-6).reverse();
+  el.innerHTML=`<div class="homein"><div class="kick">${S.sample?'Sample family · made up for the demo':'Your family'}</div><h1>${esc(S.family)}</h1>
+   <p class="lead">Everyone has their own page and life path. Tap anyone's page to watch their story. To add one, open their page and pass them the phone: Rooted chats with them directly, in their own language.</p>
+   ${gens.map((g,i)=>`${i?'<div class="genline"></div>':''}<div class="genlab">${gl[g]||'Family'}</div><div class="genrow">${L.filter(f=>(f.gen??0)===g).map(card).join('')}</div>`).join('')}
+   <div class="genrow" style="margin-top:22px"><button class="pc add" id="hAdd">+ Add a family member</button></div>
+   ${recent.length?`<div class="feed"><div class="kick">Latest stories</div>${recent.map(({c,f})=>`<div class="fi" data-f="${esc(f.id)}" data-c="${esc(c.id)}"><div class="vig">${svgScene(c.scene)}</div><div><b>${esc(c.title)}</b><small>${esc(isMe(f)?'Your page':f.call+"'s page")} · ${esc(ylab(c))}${c.by?' · told by '+esc(c.by):''}</small></div></div>`).join('')}</div>`:''}
+   <div class="row" style="margin-top:34px"><button class="btn ghost" id="hAbout">What is Rooted?</button>${S.sample?'<button class="btn ghost" id="hOwn">Start my own family</button><button class="btn ghost" id="hReset">Reset the sample</button>':''}</div></div>`;
+  el.scrollTop=0;
+  el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openPage(b.dataset.open));
+  el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=e=>{e.stopPropagation();editPerson(b.dataset.edit)});
+  el.querySelectorAll('.fi').forEach(r=>r.onclick=()=>{S.active=r.dataset.f;save();walkPos=null;cur=all().findIndex(c=>c.id===r.dataset.c);setView('film')});
+  $('#hAdd').onclick=addPerson;$('#hAbout').onclick=()=>setView('landing');
+  const o=$('#hOwn');if(o)o.onclick=setup;const rs=$('#hReset');if(rs)rs.onclick=()=>{S=sampleFamily();S.landed=true;save();home()}}
+function openPage(id){S.active=id;save();walkPos=null;cur=0;setView('path')}
+function addPerson(){open(`<div class="kick">${esc(S.family)}</div><h2>Add a family member</h2><div class="lead">They get their own page and life path. Anyone in the family can add to it.</div>
+  <div class="fld"><label class="l">What do you call them?</label><input type="text" id="nc" placeholder="Ah Ma, Atuk, Paati, Uncle Wei..."></div>
+  <div class="g2"><div class="fld"><label class="l">Full name</label><input type="text" id="nn"></div><div class="fld"><label class="l">Born</label><input type="number" id="nb" inputmode="numeric"></div></div>
+  <div class="g2"><div class="fld"><label class="l">They are your</label><select id="nr">${RELS.map(r=>`<option>${r[0]}</option>`).join('')}</select></div><div class="fld"><label class="l">Name in another script</label><input type="text" id="nz" placeholder="林亚才"></div></div>
+  <div class="row"><button class="btn amb" id="mk">Add →</button></div>`);
+  $('#mk').onclick=()=>{const v=id=>($(id).value||'').trim();const rel=v('#nr'),g=(RELS.find(r=>r[0]===rel)||['',0])[1];
+    const f=P('p'+Date.now(),v('#nc')||v('#nn')||'Family',v('#nn')||v('#nc')||'Family',v('#nz'),parseInt(v('#nb'))||null,'',rel,g);S.films.push(f);save();close();home()}}
+
+$('#bAdd').onclick=()=>addStory();$('#bWho').onclick=who;$('#bFam').onclick=family;$('#bMore').onclick=more;
+$('#bHome').onclick=()=>setView('home');$('#bBrand').onclick=()=>setView(view==='landing'?'home':'landing');
+$('#note').textContent='The prototype plays a computer voice. The real app plays their own recording.';
+setView(S.landed?'home':'landing');
+}
+</script>
+</body>
+</html>
