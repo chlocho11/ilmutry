@@ -31,7 +31,7 @@ export function guessFamily(messages) {
   return {family,me:{name,call:tidy(nameMatch?.[2]) || name},people};
 }
 
-export function materializeDraft(draft, requestId) {
+export function materializeDraft(draft, requestId, validate = false) {
   const self = {...draft.me,rel:'You'};
   const relatives = draft.people.filter(p=>(p.name || p.call || '').trim());
   const all = [self, ...relatives];
@@ -51,9 +51,29 @@ export function materializeDraft(draft, requestId) {
       if (p.side) add(sideParent(p.side)?.id,p.id,'sibling');
     }
     if (p.rel === 'Sibling') add(self.id,p.id,'sibling');
-    if (p.rel === 'Spouse') add(self.id,p.id,'spouse');
+    if (p.rel === 'Spouse' && p.spouseId === undefined && (self.spouseId === undefined || self.spouseId===p.id)) add(self.id,p.id,'spouse');
     add(p.parentId === undefined ? parent?.id : p.parentId,p.id,'parent');
     if (p.spouseId) add(p.id,p.spouseId,'spouse');
+  }
+  if (validate) {
+    const ids=new Set(all.map(p=>p.id));
+    const parents=new Map(), partners=new Map();
+    for (const r of relations) {
+      if (!ids.has(r.a) || !ids.has(r.b)) throw new Error('Choose a person in this book for every connection.');
+      if(r.kind==='parent') parents.set(r.b,r.a);
+      if(r.kind==='spouse') {
+        if(partners.has(r.a) || partners.has(r.b)) throw new Error('Each person can have one spouse in the tree. Please check the married-to fields.');
+        partners.set(r.a,r.b);partners.set(r.b,r.a);
+      }
+    }
+    for(const p of all) {
+      const seen=new Set([p.id]);
+      for(let id=parents.get(p.id);id;id=parents.get(id)) {
+        if(seen.has(id)) throw new Error('A parent cannot be their own descendant. Please check the child-of fields.');
+        if(partners.get(p.id)===id) throw new Error('A person cannot be both a spouse and an ancestor. Please check their links.');
+        seen.add(id);
+      }
+    }
   }
   return {requestId, name:draft.family.trim() || 'Our family', zh:draft.zh?.trim() || null, selfId:self.id, relations, people:all.map(p=>({
     id:p.id, name:(p.name || p.call || 'You').trim(), call_name:(p.call || p.name || 'You').trim(),

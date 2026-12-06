@@ -192,7 +192,22 @@ function review(source,ctx,prior) {
          <button class="btn ghost" id="anotherKin" type="button">+ Add someone</button><div class="row"><button class="btn amb" id="createFamily">OK, create our family</button><button class="btn ghost" type="button" id="moreFamily">Talk more</button></div><p role="alert" id="familySaveError"></p></form>`);
     $('#ff',pane).oninput=e=>draft.family=e.target.value;$('#fzh',pane).oninput=e=>draft.zh=e.target.value;
     $$('[data-kin]',pane).forEach(card=>{const p=[draft.me,...draft.people].find(p=>p.id===card.dataset.kin);
-      $$('[data-f]',card).forEach(input=>{input.oninput=()=>{p[input.dataset.f]=input.value;};if(input.matches('select'))input.onchange=()=>{p[input.dataset.f]=input.value;draw();};});
+      $$('[data-f]',card).forEach(input=>{
+        const field=input.dataset.f;
+        if(!input.matches('select')){input.oninput=()=>{p[field]=input.value;};return;}
+        input.onchange=()=>{
+          if(field==='spouseId'){
+            const partnerLink=result.relations.find(r=>r.kind==='spouse' && (r.a===p.id || r.b===p.id));
+            const oldId=partnerLink && (partnerLink.a===p.id ? partnerLink.b : partnerLink.a);
+            const previous=[draft.me,...draft.people].find(q=>q.id===oldId);
+            if(previous)previous.spouseId='';
+            const next=[draft.me,...draft.people].find(q=>q.id===input.value);
+            if(next)next.spouseId=p.id;
+          }
+          p[field]=input.value;draw();
+        };
+      });
+
     });
     $$('[data-remove]',pane).forEach(b=>b.onclick=()=>{
       draft.people=draft.people.filter(p=>p.id!==b.dataset.remove);
@@ -202,7 +217,7 @@ function review(source,ctx,prior) {
     $('#moreFamily',pane).onclick=()=>startFamilySetup({...ctx,draft});
     $('#familyReview',pane).onsubmit=async e=>{
       e.preventDefault();const button=$('#createFamily',pane);button.disabled=true;
-      try{await S.store.createFamilyTree(materializeDraft(draft,requestId));close();emit('created-family');}
+      try{await S.store.createFamilyTree(materializeDraft(draft,requestId,true));close();emit('created-family');}
       catch(err){$('#familySaveError',pane).textContent=err.message;button.disabled=false;}
     };
   }

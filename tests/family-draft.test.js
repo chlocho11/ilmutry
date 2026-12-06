@@ -20,3 +20,13 @@ test('only one parent link per child and only confirmed marriages are saved', ()
  assert.ok(result.people.every(p=>p.is_storyteller));
 });
 
+
+test('review can clear an inferred spouse, and rejects conflicting spouses or a parent loop', () => {
+ const draft={family:'Home',me:{id:'me',name:'Jun'},people:[{id:'partner',name:'P',rel:'Spouse',spouseId:''}]};
+ assert.deepEqual(materializeDraft(draft,'1').relations,[]);
+ draft.people=[{id:'one',name:'O',rel:'Spouse'},{id:'two',name:'T',rel:'Spouse'}];
+ assert.throws(()=>materializeDraft(draft,'1',true),/spouse/i);
+ draft.people=[{id:'p',name:'P',rel:'Father',parentId:'me'}];
+ assert.throws(()=>materializeDraft(draft,'1',true),/parent/i);
+});
+

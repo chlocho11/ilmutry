@@ -42,15 +42,23 @@ function familyConnections() {
 
 /* ---------- connect with implied links ---------- */
 async function connect(x, y, kind) {
-  const e = edge(x, y, kind); if (e.a === e.b) return [];
-  const extra = implied(S.g, e);
-  await S.store.insert('relations', { family_id: S.family.id, ...e });
-  for (const i of extra) await S.store.insert('relations', { family_id: S.family.id, a: i.a, b: i.b, kind: i.kind });
-  await refresh(); return extra;
+  const e = edge(x,y,kind);
+  if(e.a===e.b)return [];
+  if(e.kind==='sibling'){
+    await S.store.insert('relations',{family_id:S.family.id,...e});
+  } else {
+    const id=e.kind==='parent'?e.b:e.a, p=person(id);
+    const existingParent=[...S.g.parents.get(id)][0], existingSpouse=[...S.g.spouses.get(id)][0];
+    await S.store.saveTreePerson(S.family.id,p,{
+      parentId:e.kind==='parent'?e.a:existingParent || null,
+      spouseId:e.kind==='spouse'?e.b:existingSpouse || null
+    });
+  }
+  await refresh();return [];
 }
-function previewImplied(x, y, kind) {
-  if (!x || !y || x === y) return [];
-  return implied(S.g, edge(x, y, kind));
+function previewImplied(x,y,kind){
+  if(!x||!y||x===y)return [];
+  return implied(S.g,edge(x,y,kind));
 }
 
 /* ---------- one person ---------- */
@@ -89,9 +97,13 @@ export function personPanel(id) {
     await refresh(); toast('Saved'); personPanel(id);
   };
   $$('[data-rm]', pane).forEach(b => b.onclick = async () => { await S.store.remove('relations', b.dataset.rm); await refresh(); personPanel(id); });
-  const showImp = () => { const imp = previewImplied(id, $('#w', pane).value, $('#k', pane).value); $('#imp', pane).innerHTML = imp.length ? 'This also connects: ' + imp.map(i => esc(i.why)).join('; ') + '.' : ''; };
+  const showImp = () => { const imp = previewImplied(id, $('#w', pane).value, $('#k', pane).value); $('#imp', pane).innerHTML = imp.length ? 'In the family tree, this means: ' + imp.map(i => esc(i.why)).join('; ') + '.' : ''; };
   $('#k', pane).onchange = $('#w', pane).onchange = showImp; showImp();
-  $('#con', pane).onclick = async () => { const extra = await connect(id, $('#w', pane).value, $('#k', pane).value); toast(extra.length ? `Connected, plus ${extra.length} linked automatically` : 'Connected'); personPanel(id); };
+  $('#con',pane).onclick=async e=>{
+    const button=e.currentTarget;button.disabled=true;
+    try{await connect(id,$('#w',pane).value,$('#k',pane).value);toast('Connected');personPanel(id);}
+    catch(error){toast(error.message);button.disabled=false;}
+  };
   let sureM = false;
   $('#merge', pane).onclick = async e => {
     const other = $('#mg', pane).value; if (!other) return toast('Choose who to merge with');
@@ -111,6 +123,7 @@ export function personPanel(id) {
 
 /* ---------- add a person ---------- */
 export function addPersonPanel({ film = false } = {}) {
+  if(!film)return editTreePerson();
   const root = teller(), all = S.snap.people;
   const pane = open(`<div class="kick">${film ? 'New life film' : 'Family tree'}</div><h2>${film ? 'Whose life are we recording?' : 'Add a person'}</h2>
     ${film && all.some(p => !p.is_storyteller) ? `<div class="lead">Already in the tree? Pick them, so their film shares the same family.</div>
@@ -188,6 +201,16 @@ export function editTreePerson(id) {
     <p id="kinError" role="alert"></p></form>
     ${id ? `<div class="row"><button class="btn ghost" id="advancedKin">Other connections and merging</button><button class="btn ghost" id="familyMemories">Family memories</button><button class="btn danger" id="removeKin">Remove ${esc(displayName(p))}</button></div>`:''}`);
   const stableId=id || uid(), value=s=>$(s,pane)?.value.trim() || '';
+  const relationSelect=$('#relLabel',pane);
+  if(self && relationSelect)relationSelect.onchange=()=>{
+    const rel=relationSelect.value.toLowerCase(), childOf=$('#childOf',pane), married=$('#marriedTo',pane);
+    if(rel==='child') childOf.value=self;
+    else if(rel==='sibling') childOf.value=[...S.g.parents.get(self)][0] || '';
+    else if(childOf.value===self)childOf.value='';
+    if(rel==='spouse')married.value=self;
+    else if(married.value===self)married.value='';
+  };
+
   $('#cancelKin',pane).onclick=close;
   $('#kinForm',pane).onsubmit=async event=>{
     event.preventDefault();
@@ -195,6 +218,24 @@ export function editTreePerson(id) {
     if(!name){$('#kinError',pane).textContent='Please enter a name or what the family calls them.';$('#c',pane).focus();return;}
     const submit=$('#save',pane);submit.disabled=true;
     try{
+      const parentId=value('#childOf'), spouseId=value('#marriedTo');
+      const parentMap=new Map(S.snap.relations.filter(r=>r.kind==='parent' && r.b!==stableId).map(r=>[r.b,r.a]));
+      if(parentId)parentMap.set(stableId,parentId);
+      function hasAncestor(child,ancestor){
+        const seen=new Set();
+        for(let id=parentMap.get(child);id && !seen.has(id);id=parentMap.get(id)){
+          if(id===ancestor)return true;seen.add(id);
+        }
+        return false;
+      }
+      if(hasAncestor(stableId,stableId))throw new Error('A parent cannot be their own descendant.');
+      if(spouseId && (hasAncestor(stableId,spouseId)||hasAncestor(spouseId,stableId)))throw new Error('A person cannot be both a spouse and an ancestor.');
+      if(self && id!==self){
+        const rel=value('#relLabel').toLowerCase();
+        if(rel && ((spouseId===self && !['spouse','husband','wife','relative'].includes(rel)) ||
+          (parentId===self && !['child','son','daughter','relative'].includes(rel))))
+          throw new Error('Please check the relation and the parent or spouse you chose.');
+      }
       await S.store.saveTreePerson(S.family.id,{id:stableId,name,call_name:call||null,other_name:value('#o')||null,born_year:Number(value('#b'))||null,birthplace:value('#bp')||null,language:value('#lg')||null,gender:p.gender||'u',relation_label:value('#relLabel')||p.relation_label||null,is_storyteller:true},{parentId:value('#childOf')||null,spouseId:value('#marriedTo')||null});
       await refresh();close();toast(id?'Details saved':'Added to the family');
     }catch(e){$('#kinError',pane).textContent=e.message;submit.disabled=false;}
