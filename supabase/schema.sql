@@ -261,6 +261,8 @@ begin
   if fid is null or not public.is_member(fid) then raise exception 'not allowed'; end if;
   if not exists (select 1 from public.people where id = p_drop and family_id = fid) then raise exception 'people must be in the same family'; end if;
   if p_keep = p_drop then return; end if;
+  if exists(select 1 from public.family_members where person_id=p_keep) and exists(select 1 from public.family_members where person_id=p_drop)
+    then raise exception 'These cards are linked to different accounts'; end if;
 
   update public.stories set person_id = p_keep where person_id = p_drop;
   insert into public.story_people(story_id, person_id, mention)
@@ -323,6 +325,11 @@ grant update(display_name,person_id) on public.family_members to authenticated;
 create or replace function public.check_book_reference() returns trigger language plpgsql as $$
 begin
   if tg_table_name='family_members' then
+    if new.person_id is not null then
+      perform pg_advisory_xact_lock(hashtextextended(new.person_id::text,0));
+      if exists(select 1 from public.family_members where family_id=new.family_id and person_id=new.person_id and user_id<>new.user_id)
+        then raise exception 'That card is already linked to another family member'; end if;
+    end if;
     if new.person_id is not null and not exists (select 1 from public.people where id=new.person_id and family_id=new.family_id)
       then raise exception 'Choose someone in this family'; end if;
   elsif new.chapter_id is not null and not exists (select 1 from public.stories where id=new.chapter_id and person_id=new.person_id and family_id=new.family_id)

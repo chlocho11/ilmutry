@@ -116,6 +116,8 @@ export function localStore({sample = true} = {}) {
     updateMembership(fid,fields) {return transaction(()=>{
       const member=familyMember(fid);
       if(fields.person_id) familyPerson(fid,fields.person_id);
+      if(fields.person_id && db.family_members.some(m=>m.family_id===fid && m.person_id===fields.person_id && m.user_id!==db.user.id))
+        throw new Error('That card is already linked to another family member.');
       for(const k of ['display_name','person_id']) if(k in fields) member[k]=fields[k];
       return member;
     });},
@@ -200,6 +202,8 @@ export function localStore({sample = true} = {}) {
       if (keep === drop) return;
       const K = db.people.find(p => p.id === keep), D = db.people.find(p => p.id === drop);
       if (!K || !D || K.family_id !== D.family_id) throw new Error('Both people must be in the same family');
+      if(db.family_members.some(m=>m.person_id===keep) && db.family_members.some(m=>m.person_id===drop))
+        throw new Error('These cards are linked to different accounts.');
       db.stories.forEach(s => { if (s.person_id === drop) s.person_id = keep; });
       for (const l of db.story_people.filter(l => l.person_id === drop)) {
         if (!db.story_people.some(x => x.story_id === l.story_id && x.person_id === keep)) db.story_people.push({ ...l, person_id: keep });

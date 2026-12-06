@@ -21,6 +21,8 @@ test('Jia Hui opens the supplied Lim book, while a new personal library starts e
   assert.equal(snap.stories.filter(s => s.voice_file).length,9);
   assert.equal(snap.conversations[0].chapter_id,'am7');
   assert.equal(snap.conversations[0].turns.at(-1).role,'user');
+  await assert.rejects(store.updateMembership(book.id,{person_id:'sample'}),/already linked/);
+  await assert.rejects(store.merge('me','sample'),/different accounts/);
   assert.deepEqual(await localStore({sample:false}).myFamilies(),[]);
 });
 
