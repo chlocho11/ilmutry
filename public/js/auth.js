@@ -2,11 +2,11 @@
 import { $, $$, esc, open, close, toast } from './util.js';
 import { S, emit } from './state.js';
 
-export function welcome(cloudOk) {
+export function welcome(cloudOk,{provider=S.store,sampleVoice=false,onSuccess=()=>emit('signed-in')}={}) {
   let mode = 'in';
   const draw = (msg = '') => {
-    const pane = open(`<div class="welcome"><div class="kick">Rooted · 家史 · a family film</div><h2>Before the stories are gone</h2>
-      <p class="lead" style="max-width:560px;margin:10px auto 0">An AI family historian. It asks the right questions, keeps their real voice, translates for every generation, and turns a life into a film the whole family can watch.</p>
+    const pane = open(`<div class="welcome"><div class="kick">Rooted · 家史 · a family film</div><h2>${sampleVoice?'Sign in for live voice':'Before the stories are gone'}</h2>
+      <p class="lead" style="max-width:560px;margin:10px auto 0">${sampleVoice?'Use your account to talk with Rooted in the sample family book. The sample stays on this device.':'An AI family historian. It asks the right questions, keeps their real voice, translates for every generation, and turns a life into a film the whole family can watch.'}</p>
       <div class="authbox">
         <div class="seg" style="width:fit-content;margin:0 auto 10px"><button data-m="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button><button data-m="up" class="${mode === 'up' ? 'on' : ''}">Create account</button></div>
         ${mode === 'up' ? '<div class="fld"><label for="an">Your name</label><input type="text" id="an" autocomplete="name" placeholder="e.g. Tess"></div>' : ''}
@@ -15,7 +15,7 @@ export function welcome(cloudOk) {
         <div class="row"><button class="btn amb" id="go" style="flex:1">${mode === 'up' ? 'Create account' : 'Sign in'}</button></div>
         ${mode === 'in' ? '<div class="row" style="justify-content:center"><button class="btn ghost sm" id="fp">Forgot password?</button></div>' : ''}
         <p class="lead" style="text-align:center;min-height:1.5em" id="msg">${esc(msg)}</p>
-        <div class="row" style="justify-content:center"><button class="btn ghost sm" id="demo">Just look around with a sample family</button></div>
+        <div class="row" style="justify-content:center"><button class="btn ghost sm" id="demo">${sampleVoice?'Keep exploring the sample':'Just look around with a sample family'}</button></div>
       </div></div>`);
     $('#x').hidden = false;
     $$('[data-m]', pane).forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
@@ -25,16 +25,16 @@ export function welcome(cloudOk) {
       $('#go', pane).disabled = true;
       try {
         if (mode === 'up') {
-          const r = await S.store.signUp(e, pw, $('#an', pane).value.trim());
+          const r = await provider.signUp(e, pw, $('#an', pane).value.trim());
           if (r.needsConfirm) return draw('Check your email to confirm your account, then sign in.');
           try { localStorage.setItem('rooted_name', $('#an', pane).value.trim()); } catch {}
-        } else await S.store.signIn(e, pw);
-        $('#x').hidden = false; close(); emit('signed-in');
+        } else await provider.signIn(e, pw);
+        $('#x').hidden = false; close(); onSuccess();
       } catch (err) { draw(err.message); }
     };
     $('#go', pane).onclick = go; $('#ap', pane).onkeydown = e => e.key === 'Enter' && go();
-    const fp = $('#fp', pane); if (fp) fp.onclick = async () => { const e = $('#ae', pane).value.trim(); if (!e) return draw('Type your email first.'); try { await S.store.sendReset(e); draw('Password reset email sent.'); } catch (err) { draw(err.message); } };
-    $('#demo', pane).onclick = () => { close(); emit('sample-library'); };
+    const fp = $('#fp', pane); if (fp) fp.onclick = async () => { const e = $('#ae', pane).value.trim(); if (!e) return draw('Type your email first.'); try { await provider.sendReset(e); draw('Password reset email sent.'); } catch (err) { draw(err.message); } };
+    $('#demo', pane).onclick = () => { close(); if(!sampleVoice)emit('sample-library'); };
   };
   draw(cloudOk ? '' : '');
 }

@@ -10,7 +10,7 @@ import { enterElder, exitElder, isElder } from './elder.js';
 import { wireLanding, drawShelf, drawHome, isSample } from './library.js';
 import { startFamilySetup } from './family-setup.js';
 
-let page='landing', pageRequest=0, newIds=[], cloud=null;
+let page='landing', pageRequest=0, newIds=[], cloud=null, serverConfig={};
 const pathHandlers={
   onStop: c=>{S.cur=storiesOf(teller().id).findIndex(s=>s.id===c.id);chapterPanel(c,storyChat);},
   onGap: ([a,b])=>storyChat({gap:[a,b],question:`What do you remember from ${a} to ${b}?`}),
@@ -48,20 +48,34 @@ function draw() {
     setView(S.view === 'film' && storiesOf(teller().id).length ? 'film':'path');
   }
 }
+function syncServices() {
+  const guestSample=isSample() && cloud && !cloud.user();
+  const canOffer=!!(guestSample && Object.values(serverConfig.ai || {}).some(Boolean));
+  S.cfg=guestSample ? {...serverConfig,ai:Object.fromEntries(Object.keys(serverConfig.ai || {}).map(k=>[k,false])),sampleVoiceSignIn:canOffer} : serverConfig;
+  document.body.classList.toggle('sample-voice-signin',canOffer);
+  statusBanner();
+}
 function statusBanner() {
   const notes=[];
   if(S.store?.mode==='local')notes.push('Saved on this device');
   if(!S.cfg.ai?.chat && !S.cfg.ai?.realtime)notes.push('Simple mode');
-  $('#banner').textContent=notes.join(' · ');$('#banner').hidden=!notes.length;
+  const banner=$('#banner');
+  banner.textContent=notes.join(' · ');
+  if(S.cfg.sampleVoiceSignIn){
+    const signIn=document.createElement('button');signIn.className='voice-signin';signIn.textContent='Sign in for live voice';signIn.onclick=()=>emit('sample-voice-sign-in');
+    banner.append(' · ',signIn);
+  }
+  banner.hidden=!notes.length;
 }
 async function personalStore() {
   if(cloud){S.store=cloud;S.user=await cloud.ready();}
   else {S.store=localStore({sample:false});S.user=S.store.user();}
-  localStorage.setItem('rooted_library','personal');localStorage.removeItem('rooted_demo');statusBanner();
+  localStorage.setItem('rooted_library','personal');localStorage.removeItem('rooted_demo');syncServices();
 }
 async function sampleStore() {
   S.store=localStore();S.user=S.store.user();S.family=S.snap=null;S.tellerId=null;
-  localStorage.setItem('rooted_library','sample');statusBanner();
+  if(cloud)S.store.token=()=>cloud.token();
+  localStorage.setItem('rooted_library','sample');syncServices();
 }
 async function showBooks() {
   const token=++pageRequest, store=S.store;
@@ -105,9 +119,10 @@ async function readAddress() {
 async function boot() {
   wireLanding();initPathInput();initFilmControls(opts=>{stop();storyChat(opts);});
   try{S.cfg=await(await fetch('/api/config')).json();}catch{S.cfg={};}
+  serverConfig=S.cfg;
   if(S.cfg.supabaseUrl && S.cfg.supabaseAnonKey && window.supabase){
     cloud=cloudStore(S.cfg);
-    await cloud.ready();cloud.onAuth(u=>{if(S.store===cloud){S.user=u;if(!u)landing();}});
+    await cloud.ready();cloud.onAuth(u=>{if(S.store===cloud){S.user=u;if(!u)landing();} else if(isSample())syncServices();});
   }
   const chosen=localStorage.getItem('rooted_library');
   const join=new URLSearchParams(location.search).get('join');
@@ -133,6 +148,10 @@ on('signed-in',async()=>{S.user=S.store.user();if(new URLSearchParams(location.s
 on('joined-family',id=>openFamily(id).then(()=>settingsPanel()).catch(fail));
 on('created-family',()=>showBooks().catch(fail));
 on('reload',async()=>{if(page==='books')return showBooks();await refresh();});
+on('sample-voice-sign-in',()=>{
+  if(!cloud || !isSample())return;
+  stop();welcome(true,{provider:cloud,sampleVoice:true,onSuccess:()=>{syncServices();toast('Signed in. Live voice is available in the sample book.');}});
+});
 on('account',()=>{
   if(page==='home')return settingsPanel();
   const pane=open(`<div class="kick">Rooted · 家史</div><h2>Your account</h2><p class="lead">${isSample()?'You are exploring the sample family.':S.store.mode==='local'?'Your books are saved on this device.':esc(S.user?.email || '')}</p>

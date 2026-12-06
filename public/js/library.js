@@ -21,6 +21,7 @@ function header(back, username) {
 function wireHeader(el) {
   $('[data-about]',el).onclick = () => emit('landing');
   const back=$('[data-books]',el); if (back) back.onclick=()=>emit('books');
+  const signIn=$('[data-sample-voice]',el);if(signIn)signIn.onclick=()=>emit('sample-voice-sign-in');
   $('[data-account]',el).onclick=()=>emit('account');
   const elder=$('[data-elder]',el); if (elder) elder.onclick=()=>emit('family-elder');
 }
@@ -45,7 +46,7 @@ export function drawShelf(snapshots) {
         <small>${snap.people.length + (snap.people.length===1?' person':' people')} · ${storyCount(snap.stories.length)}</small></span></button>
         <p>${mine ? `You are <b>${esc(mine)}</b> in this book` : 'Your family book'}</p></div>`;
     }).join('')}<button class="new-book" id="newBook"><strong>+ New family book</strong><span>Just talk. Rooted draws the tree.</span></button></div>
-    <footer class="library-actions"><button class="btn ghost" data-what>What is Rooted?</button>${isSample()?'<button class="btn ghost" data-reset>Reset the sample</button>':''}</footer></div>`;
+    <footer class="library-actions"><button class="btn ghost" data-sample-voice>Sign in for live voice</button><button class="btn ghost" data-what>What is Rooted?</button>${isSample()?'<button class="btn ghost" data-reset>Reset the sample</button>':''}</footer></div>`;
   wireHeader(el);
   $$('[data-book]',el).forEach(b=>b.onclick=()=>emit('family',b.dataset.book));
   $('#newBook',el).onclick=()=>emit('new-family');
@@ -84,7 +85,7 @@ export function drawHome(edit, add, openPerson) {
     <div class="library-content tree-bottom">${loose.length?`<h2>Not on a branch yet</h2><p class="library-lead">Tap ✎ and choose whose child they are.</p><div class="loose-people">${loose.map(card).join('')}</div>`:''}
     <button class="btn ghost" id="addp">+ Add a family member</button><section class="latest-list"><h2>Latest stories</h2>
     ${recent.slice(0,6).map(s=>{const p=snap.people.find(p=>p.id===s.person_id);return p ? `<button class="latest-item" data-story="${esc(s.id)}"><span class="kin-face" aria-hidden="true">${svgScene(s.scene)}</span><span><strong>${esc(s.title)}</strong><small>${esc(displayName(p))}'s page · ${esc(ylab(s))} · told by ${esc(s.told_by || s.author_name || s.by_name || displayName(p))}</small></span><span aria-hidden="true">›</span></button>`:'';}).join('')||'<p class="library-lead">Open a family member’s page to add the first story.</p>'}</section>
-    <footer class="library-actions"><button class="btn ghost" data-what>What is Rooted?</button>${isSample()?'<button class="btn ghost" data-start>Start my own family</button>':''}</footer></div>`;
+    <footer class="library-actions"><button class="btn ghost" data-sample-voice>Sign in for live voice</button><button class="btn ghost" data-what>What is Rooted?</button>${isSample()?'<button class="btn ghost" data-start>Start my own family</button>':''}</footer></div>`;
   wireHeader(el);
   $$('[data-p]',el).forEach(b=>b.onclick=()=>openPerson(b.dataset.p));
   $$('[data-edit]',el).forEach(b=>b.onclick=()=>edit(b.dataset.edit));

@@ -323,3 +323,6 @@ body.library-page .grain{opacity:.035;z-index:12}
 #anotherKin{margin:12px 0}
 @media(max-width:640px){.family-call{padding-top:24px}.family-orb{width:148px;height:148px}.family-call h2{font-size:36px}.family-tools{gap:6px}.review-kin .kin-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.review-field span{font-size:12px}.review-kin input,.review-kin select{padding:10px}}
 
+
+body:not(.sample-voice-signin) [data-sample-voice]{display:none}
+.voice-signin{color:var(--amb);text-decoration:underline;text-underline-offset:3px;padding:4px 0}
