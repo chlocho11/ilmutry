@@ -126,6 +126,24 @@ create table if not exists public.chats (
 );
 
 -- ---------- helpers ----------
+alter table public.families add column if not exists zh text;
+alter table public.families add column if not exists cover_colour text not null default '#5e2c26';
+alter table public.people add column if not exists relation_label text;
+alter table public.stories add column if not exists recording_paths text[] not null default '{}';
+alter table public.stories add column if not exists told_by text;
+
+create table if not exists public.conversations (
+  id uuid primary key,
+  family_id uuid not null references public.families(id) on delete cascade,
+  person_id uuid not null references public.people(id) on delete cascade,
+  chapter_id uuid references public.stories(id) on delete set null,
+  status text not null check(status in ('open','saved')), title text, summary text,
+  turns jsonb not null default '[]', unfinished_topics text[] not null default '{}',
+  recording_paths text[] not null default '{}', started_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists conversations_person on public.conversations(family_id,person_id,updated_at desc);
+alter table public.conversations enable row level security;
 create or replace function public.is_member(fid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.family_members where family_id = fid and user_id = auth.uid());
@@ -166,7 +184,7 @@ begin
   return new;
 end $$;
 do $$ declare t text; begin
-  foreach t in array array['stories','story_people','traits','memories','chats'] loop
+  foreach t in array array['stories','story_people','traits','memories','chats','conversations'] loop
     execute format('drop trigger if exists %I_same_family on public.%I', t, t);
     execute format('create trigger %I_same_family before insert or update on public.%I for each row execute function public.same_family_person()', t, t);
   end loop;
@@ -197,7 +215,7 @@ drop policy if exists mem_leave on public.family_members;
 create policy mem_leave on public.family_members for delete to authenticated using (user_id = auth.uid());
 
 do $$ declare t text; begin
-  foreach t in array array['people','relations','stories','traits','memories','chats'] loop
+  foreach t in array array['people','relations','stories','traits','memories','chats','conversations'] loop
     execute format('drop policy if exists %I_all on public.%I', t, t);
     execute format('create policy %I_all on public.%I for all to authenticated using (public.is_member(family_id)) with check (public.is_member(family_id))', t, t);
   end loop;
@@ -263,6 +281,7 @@ begin
   update public.traits         set person_id = p_keep where person_id = p_drop;
   update public.memories       set person_id = p_keep where person_id = p_drop;
   update public.chats          set person_id = p_keep where person_id = p_drop;
+  update public.conversations  set person_id = p_keep where person_id = p_drop;
   update public.family_members set person_id = p_keep where person_id = p_drop;
 
   update public.people k set
@@ -297,7 +316,116 @@ end $$;
 revoke all on function public.create_family(text, text), public.join_family(text, text), public.merge_people(uuid, uuid), public.new_invite_code(uuid) from public;
 grant execute on function public.create_family(text, text), public.join_family(text, text), public.merge_people(uuid, uuid), public.new_invite_code(uuid), public.is_member(uuid) to authenticated;
 grant select, insert, update, delete on public.families, public.family_members, public.people, public.relations, public.stories,
-  public.story_people, public.traits, public.memories, public.chats to authenticated;
+  public.story_people, public.traits, public.memories, public.chats, public.conversations to authenticated;
+revoke update on public.family_members from authenticated;
+grant update(display_name,person_id) on public.family_members to authenticated;
+
+create or replace function public.check_book_reference() returns trigger language plpgsql as $$
+begin
+  if tg_table_name='family_members' then
+    if new.person_id is not null and not exists (select 1 from public.people where id=new.person_id and family_id=new.family_id)
+      then raise exception 'Choose someone in this family'; end if;
+  elsif new.chapter_id is not null and not exists (select 1 from public.stories where id=new.chapter_id and person_id=new.person_id and family_id=new.family_id)
+    then raise exception 'Chapter belongs to another storyteller'; end if;
+  return new;
+end $$;
+drop trigger if exists member_person_book on public.family_members;
+create trigger member_person_book before insert or update on public.family_members for each row execute function public.check_book_reference();
+drop trigger if exists conversation_chapter_book on public.conversations;
+create trigger conversation_chapter_book before insert or update on public.conversations for each row execute function public.check_book_reference();
+
+-- One transaction creates the book, the reviewed people, their links and the user's own card.
+create or replace function public.create_family_tree(draft jsonb) returns public.families
+language plpgsql security definer set search_path=public as $$
+declare fid uuid:=(draft->>'requestId')::uuid; own uuid:=(draft->>'selfId')::uuid; f public.families;
+  colour text; p jsonb; r jsonb; colours text[]:=array['#5e2c26','#1f3a4a','#3d3a1e','#3a2448','#24402f'];
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(fid::text,0));
+  select * into f from public.families where id=fid;
+  if found then
+    if f.created_by is distinct from auth.uid() then raise exception 'Invalid family'; end if;
+    return f;
+  end if;
+  select colours[1+(count(*)%5)::integer] into colour from public.family_members where user_id=auth.uid();
+  insert into public.families(id,name,zh,cover_colour) values(fid,trim(draft->>'name'),draft->>'zh',colour) returning * into f;
+  for p in select value from jsonb_array_elements(draft->'people') loop
+    insert into public.people(id,family_id,name,call_name,other_name,born_year,gender,relation_label,is_storyteller)
+      values((p->>'id')::uuid,fid,trim(p->>'name'),p->>'call_name',p->>'other_name',(p->>'born_year')::int,coalesce(p->>'gender','u'),p->>'relation_label',true);
+  end loop;
+  if not exists(select 1 from public.people where id=own and family_id=fid) then raise exception 'Your card is missing'; end if;
+  for r in select value from jsonb_array_elements(draft->'relations') loop
+    insert into public.relations(family_id,a,b,kind) values(fid,(r->>'a')::uuid,(r->>'b')::uuid,r->>'kind');
+  end loop;
+  insert into public.family_members(family_id,user_id,person_id,role,display_name)
+    select fid,auth.uid(),own,'owner',coalesce(call_name,name) from public.people where id=own;
+  return f;
+end $$;
+
+create or replace function public.save_tree_person(fid uuid, fields jsonb, parent_id uuid, spouse_id uuid) returns public.people
+language plpgsql set search_path=public as $$
+declare pid uuid:=coalesce((fields->>'id')::uuid,gen_random_uuid()); p public.people;
+begin
+  if not public.is_member(fid) then raise exception 'Book unavailable'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(fid::text,0));
+  insert into public.people(id,family_id,name,call_name,other_name,born_year,gender,relation_label,is_storyteller,birthplace,language)
+    values(pid,fid,trim(fields->>'name'),fields->>'call_name',fields->>'other_name',(fields->>'born_year')::int,
+      coalesce(fields->>'gender','u'),fields->>'relation_label',true,fields->>'birthplace',fields->>'language')
+    on conflict(id) do update set name=excluded.name,call_name=excluded.call_name,other_name=excluded.other_name,
+      born_year=excluded.born_year,gender=excluded.gender,relation_label=excluded.relation_label,
+      birthplace=coalesce(excluded.birthplace,people.birthplace),language=coalesce(excluded.language,people.language)
+    where people.family_id=fid returning * into p;
+  if not found then raise exception 'Invalid person'; end if;
+  if spouse_id is not null and exists(select 1 from public.relations where family_id=fid and kind='spouse'
+    and spouse_id in (a,b) and pid not in (a,b)) then raise exception 'That person already has a spouse'; end if;
+  delete from public.relations where family_id=fid and ((kind='parent' and b=pid) or (kind='spouse' and pid in (a,b)));
+  if parent_id is not null then
+    if exists(with recursive descendants(id) as (select pid union select r.b from public.relations r join descendants d on d.id=r.a where r.kind='parent' and r.family_id=fid)
+      select 1 from descendants where id=parent_id) then raise exception 'A descendant cannot be a parent'; end if;
+    insert into public.relations(family_id,a,b,kind) values(fid,parent_id,pid,'parent');
+  end if;
+  if spouse_id is not null then insert into public.relations(family_id,a,b,kind) values(fid,pid,spouse_id,'spouse'); end if;
+  return p;
+end $$;
+
+create or replace function public.save_story_conversation(record jsonb) returns public.conversations
+language plpgsql set search_path=public as $$
+declare c public.conversations;
+begin
+  select * into c from jsonb_populate_record(null::public.conversations,record);
+  insert into public.conversations select c.* on conflict(id) do update set
+    chapter_id=excluded.chapter_id,status=excluded.status,title=excluded.title,summary=excluded.summary,
+    turns=excluded.turns,unfinished_topics=excluded.unfinished_topics,recording_paths=excluded.recording_paths,updated_at=excluded.updated_at
+    where conversations.family_id=excluded.family_id and conversations.person_id=excluded.person_id and conversations.updated_at<=excluded.updated_at
+    returning * into c;
+  if not found then raise exception 'Conversation was updated on another device'; end if;
+  return c;
+end $$;
+
+create or replace function public.save_conversation_chapters(conversation jsonb, chapters jsonb) returns setof public.stories
+language plpgsql set search_path=public as $$
+declare c jsonb; s public.stories; first_id uuid; sid uuid; fid uuid:=(conversation->>'family_id')::uuid; pid uuid:=(conversation->>'person_id')::uuid;
+begin
+  if not public.is_member(fid) or jsonb_array_length(chapters)=0 then raise exception 'Choose a chapter in your book'; end if;
+  for c in select value from jsonb_array_elements(chapters) loop
+    sid:=coalesce((c->>'id')::uuid,gen_random_uuid());
+    select * into s from public.stories where id=sid for update;
+    if found and (s.family_id<>fid or s.person_id<>pid) then raise exception 'Invalid chapter'; end if;
+    select * into s from jsonb_populate_record(s,c);
+    insert into public.stories(id,family_id,person_id,year,approx,is_today,title,place,scene,original,en,ms,summary,ask,status,audio_path,photo_path,recording_paths,chat_id,told_by)
+      values(sid,fid,pid,s.year,coalesce(s.approx,false),coalesce(s.is_today,false),s.title,s.place,coalesce(s.scene,'generic'),s.original,s.en,s.ms,s.summary,
+        coalesce(s.ask,'[]'),coalesce(s.status,'published'),s.audio_path,s.photo_path,coalesce(s.recording_paths,'{}'),s.chat_id,s.told_by)
+      on conflict(id) do update set year=excluded.year,approx=excluded.approx,is_today=excluded.is_today,title=excluded.title,place=excluded.place,
+        scene=excluded.scene,original=excluded.original,en=excluded.en,ms=excluded.ms,summary=excluded.summary,ask=excluded.ask,status=excluded.status,
+        audio_path=excluded.audio_path,photo_path=excluded.photo_path,recording_paths=excluded.recording_paths,chat_id=excluded.chat_id,told_by=excluded.told_by
+      where stories.family_id=fid and stories.person_id=pid returning * into s;
+    if not found then raise exception 'Invalid chapter'; end if;
+    first_id:=coalesce(first_id,sid);return next s;
+  end loop;
+  perform public.save_story_conversation(conversation || jsonb_build_object('chapter_id',first_id,'status','saved','updated_at',now()));
+end $$;
+revoke all on function public.create_family_tree(jsonb),public.save_tree_person(uuid,jsonb,uuid,uuid),public.save_story_conversation(jsonb),public.save_conversation_chapters(jsonb,jsonb) from public;
+grant execute on function public.create_family_tree(jsonb),public.save_tree_person(uuid,jsonb,uuid,uuid),public.save_story_conversation(jsonb),public.save_conversation_chapters(jsonb,jsonb) to authenticated;
 
 -- ---------- storage: private bucket "media", files kept under <family_id>/... ----------
 do $$

@@ -262,16 +262,25 @@ export function cloudStore(cfg) {
       return rows.filter(r => r.families).map(r => ({ ...r.families, role: r.role, person_id: r.person_id, display_name:r.display_name }));
     },
     async createFamily(name, display) { return ok(await sb.rpc('create_family', { p_name: name, p_display: display || null })); },
+    async createFamilyTree(draft){return ok(await sb.rpc('create_family_tree',{draft}));},
+    async saveTreePerson(fid, fields, {parentId,spouseId}){
+      return ok(await sb.rpc('save_tree_person',{fid,fields,parent_id:parentId||null,spouse_id:spouseId||null}));
+    },
+    async updateMembership(fid,{display_name,person_id}){
+      return ok(await sb.from('family_members').update({display_name,person_id}).eq('family_id',fid).eq('user_id',user.id).select().single());
+    },
+    async saveConversation(record){return ok(await sb.rpc('save_story_conversation',{record}));},
+    async saveConversationChapters({conversation,chapters}){return ok(await sb.rpc('save_conversation_chapters',{conversation,chapters}));},
     async joinFamily(code, display) { return ok(await sb.rpc('join_family', { p_code: code, p_display: display || null })); },
     async load(fid) {
       const q = t => sb.from(t).select('*').eq('family_id', fid);
-      const [family, members, people, relations, stories, traits, memories, chats] = await Promise.all([
+      const [family, members, people, relations, stories, traits, memories, chats,conversations] = await Promise.all([
         sb.from('families').select('*').eq('id', fid).single(), q('family_members'), q('people'), q('relations'),
-        q('stories'), q('traits'), q('memories'), sb.from('chats').select('id,person_id,status,created_at,updated_at,family_id').eq('family_id', fid)].map(p => p.then(ok)));
+        q('stories'), q('traits'), q('memories'), sb.from('chats').select('id,person_id,status,created_at,updated_at,family_id').eq('family_id', fid),q('conversations')].map(p => p.then(ok)));
       let links = [];
       const ids = stories.map(s => s.id);
       for (let i = 0; i < ids.length; i += 150) links = links.concat(ok(await sb.from('story_people').select('*').in('story_id', ids.slice(i, i + 150))));
-      return { family, members, people, relations, stories, links, traits, memories, chats };
+      return { family, members, people, relations, stories, links, traits, memories, chats,conversations };
     },
     async insert(table, row) {
       if (table === 'relations') {

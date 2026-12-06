@@ -50,4 +50,32 @@ do $$ begin
     raise exception 'stranger insert should have failed';
   exception when others then if sqlerrm like 'stranger%' then raise; end if; end;
 end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare draft jsonb; family public.families; child uuid:=gen_random_uuid(); mom uuid:=gen_random_uuid();
+  cid uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); conversation jsonb; chapters jsonb;
+begin
+  draft:=jsonb_build_object('requestId',gen_random_uuid(),'name','Second book','selfId',child,
+    'people',jsonb_build_array(jsonb_build_object('id',child,'name','Jia'),jsonb_build_object('id',mom,'name','Mama')),
+    'relations',jsonb_build_array(jsonb_build_object('a',mom,'b',child,'kind','parent')));
+  family:=create_family_tree(draft);
+  perform create_family_tree(draft);
+  if (select count(*) from people where family_id=family.id)<>2 then raise exception 'Duplicate setup'; end if;
+  perform save_tree_person(family.id,jsonb_build_object('id',child,'name','Jia Hui'),mom,null);
+  begin
+    perform save_tree_person(family.id,jsonb_build_object('id',mom,'name','Mama'),child,null);
+    raise exception 'Cycle was accepted';
+  exception when others then if sqlerrm not like 'A descendant%' then raise; end if; end;
+  conversation:=jsonb_build_object('id',cid,'family_id',family.id,'person_id',mom,'title','The market','status','open',
+    'turns','[]'::jsonb,'recording_paths','[]'::jsonb,'unfinished_topics','[]'::jsonb,'started_at',now(),'updated_at',now());
+  perform save_story_conversation(conversation);
+  chapters:=jsonb_build_array(jsonb_build_object('id',sid,'title','The market','original','Before dawn','recording_paths',jsonb_build_array('clip-a','clip-b')));
+  perform save_conversation_chapters(conversation,chapters);
+  perform save_conversation_chapters(conversation,chapters);
+  if (select count(*) from stories where id=sid)<>1 or not exists(select 1 from conversations where id=cid and status='saved' and chapter_id=sid)
+    then raise exception 'Repeat save failed'; end if;
+  if (select cardinality(recording_paths) from stories where id=sid)<>2 then raise exception 'Missing recordings'; end if;
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000c',true);
+  if exists(select 1 from conversations where id=cid) then raise exception 'Private call was visible'; end if;
+end $$;
 select 'ALL DB TESTS PASSED' as result;
