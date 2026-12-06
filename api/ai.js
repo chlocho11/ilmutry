@@ -2,9 +2,12 @@
 import { send, readJSON, allow } from '../lib/http.js';
 import { guard } from '../lib/guard.js';
 import { chat, aiReady } from '../lib/ai.js';
+import { familyTurnMessages, cleanFamilyTurn, buildFamilyMessages, cleanBuiltFamily } from '../lib/family-prompts.js';
 import { followupMessages, arrangeMessages, portraitMessages, cleanFollowup, cleanArrange, cleanPortrait, companionMessages, cleanCompanion, wrapMessages, cleanWrap } from '../lib/prompts.js';
 
 const TASKS = {
+  'family-turn': { build: familyTurnMessages, clean: cleanFamilyTurn, maxTokens: 500, temperature: 0.6 },
+  'build-family': { build: buildFamilyMessages, clean: cleanBuiltFamily, maxTokens: 3500, temperature: 0.3 },
   'story-turn': { build: companionMessages, clean: cleanCompanion, maxTokens: 600, temperature: 0.6 },
   'wrap-up': { build: wrapMessages, clean: cleanWrap, maxTokens: 320, temperature: 0.3 },
   followup: { build: followupMessages, clean: cleanFollowup, maxTokens: 500, temperature: 0.6 },
