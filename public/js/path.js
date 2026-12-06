@@ -1,9 +1,8 @@
 // The life path: a road from dawn (childhood) to night (later years). Every chapter is a stop,
 // gaps of 10+ years become "untold years" stops, and a glowing walker travels to the stop you pick.
-import { $, $$, esc, nowY, ylab, era } from './util.js';
+import { $, $$, esc, nowY, ylab, era, isOpen, pronoun } from './util.js';
 import { svgScene, mini } from './scenes.js';
-import { S, teller, storiesOf, ageAt, displayName } from './state.js';
-import { pronoun } from './util.js';
+import { S, teller, storiesOf, ageAt, displayName, me } from './state.js';
 
 const RAMP = [[0, '#2b2a44'], [.12, '#9a6a5e'], [.35, '#b39a76'], [.6, '#c08446'], [.8, '#5b3242'], [1, '#141220']];
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -23,7 +22,29 @@ function catmull(P, seg = 24) {
 }
 
 let PATH = null, walkPos = null, dragged = false, handlers = {};
-export const resetWalker = () => { walkPos = null; };
+let walkNumber = 0;
+export function resetWalker() {
+  walkNumber++;
+  walkPos = null;
+  $('#pathv').scrollLeft = 0;
+}
+
+export function lifeStops(stories, born, currentYear = nowY) {
+  const stops = [];
+  let previous = null;
+  for (const c of stories) {
+    const year = c.is_today ? currentYear : c.year;
+    if (year != null) {
+      if (previous != null && year - previous >= 10) stops.push({ gap: true, a: previous, b: year });
+      else if (previous == null && born && year - born >= 14) stops.push({ gap: true, a: born, b: year, first: true });
+      previous = year;
+    }
+    stops.push({ c });
+  }
+  if (!stories.length) stops.push({ empty: true });
+  if (!stories.some(c => c.is_today)) stops.push({ todo: true });
+  return stops;
+}
 
 export function renderPath(h = {}, newIds = []) {
   handlers = h;
@@ -31,15 +52,9 @@ export function renderPath(h = {}, newIds = []) {
   if (!p) { pin.innerHTML = ''; $('#phead').innerHTML = ''; return; }
   const L = storiesOf(p.id), H = innerHeight, Wv = innerWidth, mob = Wv < 700, [p1] = pronoun(p);
   const born = p.born_year;
-  $('#phead').innerHTML = `<div class="kick">${esc(displayName(p))} · a life in ${L.length} ${L.length === 1 ? 'chapter' : 'chapters'}</div><h1>The Life of ${esc(p.name)}</h1><p>${p.other_name ? `<span class="zh">${esc(p.other_name)}</span> · ` : ''}${born ? 'born ' + born : 'birth year unknown'}${p.birthplace ? ' in ' + esc(p.birthplace) : ''}</p>`;
-  const stops = [];
-  L.forEach((c, i) => {
-    if (i > 0) { const a = L[i - 1]; if (a.year && c.year && c.year - a.year >= 10) stops.push({ gap: 1, a: a.year, b: c.year }); }
-    else if (c.year && born && c.year - born >= 14) stops.push({ gap: 1, a: born, b: c.year, first: 1 });
-    stops.push({ c, i });
-  });
-  if (!L.some(c => c.is_today)) stops.push({ todo: 1 });
-  if (!L.length) stops.unshift({ empty: 1 });
+  const pageName = me()?.person_id === p.id ? 'Your page' : displayName(p) + "'s page";
+  $('#phead').innerHTML = `<div class="kick">${esc(pageName)} · ${esc(S.family.name)} · ${L.length} ${L.length === 1 ? 'chapter' : 'chapters'}</div><h1>The Life of ${esc(p.name)}</h1><p>${p.other_name ? `<span class="zh">${esc(p.other_name)}</span> · ` : ''}${born ? 'born ' + born : 'birth year unknown'}${p.birthplace ? ' in ' + esc(p.birthplace) : ''}</p>`;
+  const stops = lifeStops(L, born);
   const gap = mob ? 210 : Math.max(250, Math.min(330, Wv * .26)), pad = mob ? 130 : Math.max(220, Wv * .22);
   const W = Math.max(Wv, pad * 2 + (stops.length - 1) * gap + (mob ? 0 : 120));
   const ry = H * (mob ? .64 : .66), hz = H * (mob ? .5 : .5), amp = Math.min(44, H * .05);
@@ -61,7 +76,7 @@ export function renderPath(h = {}, newIds = []) {
   const road = pts.map((q, i) => (i ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ');
   const vs = mob ? 86 : Math.round(Math.max(96, Math.min(124, H * .14))) + (S.elder ? 16 : 0);
   pin.style.width = W + 'px';
-  const photo = c => c.photo_path ? `<img alt="" data-media="${esc(c.photo_path)}">` : svgScene(c.scene);
+  const photo = c => c.photo_path ? `<img alt="" data-media="${esc(c.photo_path)}" data-scene="${esc(c.scene)}">` : svgScene(c.scene);
   pin.innerHTML = `<svg class="bgsv" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
     <linearGradient id="sk" x1="0" y1="0" x2="${W}" y2="0" gradientUnits="userSpaceOnUse">${gstops}</linearGradient>
     <linearGradient id="vd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0c0a" stop-opacity=".55"/><stop offset=".45" stop-color="#0e0c0a" stop-opacity="0"/></linearGradient>
@@ -80,7 +95,7 @@ export function renderPath(h = {}, newIds = []) {
      const up = k % 2 === 0, top = up ? s.y - vs - (mob ? 96 : 108) : s.y + 16, st = `left:${s.x}px;top:${top}px;--vs:${s.c ? vs : Math.round(vs * .8)}px`;
      if (s.c) return `<button class="stop ${up ? 'up' : ''} ${newIds.includes(s.c.id) ? 'new' : ''}" data-id="${esc(s.c.id)}" style="${st}" aria-label="${esc(ylab(s.c) + ', ' + s.c.title)}">
        <div class="vig">${photo(s.c)}</div><div><div class="y">${esc(ylab(s.c))}</div><div class="t">${esc(s.c.title)}</div><div class="e">${esc(era(s.age))}</div>${s.c.status === 'draft' ? '<span class="chk">New · to check</span>' : ''}</div></button>`;
-     if (s.gap) return `<button class="stop gap ${up ? 'up' : ''}" data-gap="${s.a}-${s.b}" style="${st}"><div class="vig">?</div><div><div class="y">${s.a} - ${s.b}</div><div class="t">${s.first ? 'The early years, untold' : 'Untold years'}</div><div class="ask">Ask about this</div></div></button>`;
+     if (s.gap) return `<button class="stop gap ${up ? 'up' : ''}" data-gap="${s.a}-${s.b}" style="${st}"><div class="vig">?</div><div><div class="y">${s.a} - ${s.b}</div><div class="t">${s.first ? 'The early years, untold' : 'Untold years'}</div><div class="ask">Ask about these years</div></div></button>`;
      if (s.todo) return `<button class="stop gap ${up ? 'up' : ''}" data-todo="1" style="${st}"><div class="vig">+</div><div><div class="y">Today</div><div class="t">What ${p1} want${p1 === 'they' ? '' : 's'} us to remember</div><div class="ask">Add this chapter</div></div></button>`;
      return `<button class="stop gap ${up ? 'up' : ''}" data-empty="1" style="${st}"><div class="vig">+</div><div><div class="y">Start here</div><div class="t">Add the first story</div><div class="ask">Type, paste or speak it</div></div></button>`;
    }).join('')}
@@ -94,19 +109,29 @@ export function renderPath(h = {}, newIds = []) {
   $$('[data-todo]', pin).forEach(b => b.onclick = () => { if (!dragged) handlers.onTodo?.(); });
   $$('[data-empty]', pin).forEach(b => b.onclick = () => { if (!dragged) handlers.onEmpty?.(); });
   if (newIds.length) { const s = stops.find(q => q.c && newIds.includes(q.c.id)); if (s) $('#pathv').scrollTo({ left: Math.max(0, s.x - Wv / 2), behavior: 'smooth' }); }
-  $('#phint').textContent = L.length ? (mob ? 'Tap a stop to watch · swipe to walk the path' : 'Click a stop to watch that part of the film · drag or scroll to walk the path') : 'Every story you add becomes a stop on this path';
+  $('#phint').textContent = L.length ? (mob ? 'Tap a chapter · swipe to walk the path' : 'Click a chapter · drag or scroll to walk the path') : 'Every story you add becomes a stop on this path';
 }
 
 export async function hydrateMedia(root) {
-  for (const img of $$('img[data-media]', root)) { const u = await S.store.mediaUrl(img.dataset.media); if (u) img.src = u; }
+  await Promise.all($$('img[data-media]', root).map(async img => {
+    const fallback = () => { img.outerHTML = svgScene(img.dataset.scene || 'generic'); };
+    const u = await S.store.mediaUrl(img.dataset.media).catch(() => null);
+    if (!img.isConnected) return;
+    if (!u) return fallback();
+    img.onerror = fallback;
+    img.src = u;
+  }));
 }
 function placeWalker(x) { walkPos = x; const w = $('#walker'); if (w && PATH) { w.style.left = x + 'px'; w.style.top = PATH.yAt(x) + 'px'; } }
 function walkTo(x, done) {
+  const number = ++walkNumber;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { placeWalker(x); done(); return; }
   const x0 = walkPos, t0 = performance.now(), d = Math.min(1100, 300 + Math.abs(x - x0) * .9), pv = $('#pathv');
   const step = n => {
+    if (number !== walkNumber || S.view !== 'path' || document.body.classList.contains('library-page') || isOpen()) return;
     const t = Math.min(1, (n - t0) / d), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, cx = x0 + (x - x0) * e;
     placeWalker(cx); const vx = cx - pv.scrollLeft; if (vx > innerWidth * .8 || vx < innerWidth * .2) pv.scrollLeft = cx - innerWidth / 2;
-    if (t < 1) requestAnimationFrame(step); else setTimeout(done, 250);
+    if (t < 1) requestAnimationFrame(step); else done();
   };
   requestAnimationFrame(step);
 }
@@ -117,7 +142,7 @@ export function pathKey(e) {
     e.preventDefault(); if (k < 0) k = e.key === 'ArrowRight' ? -1 : cs.length;
     k = Math.max(0, Math.min(cs.length - 1, k + (e.key === 'ArrowRight' ? 1 : -1))); walkTo(cs[k].x, () => {});
   }
-  if (e.key === 'Enter' && k >= 0) handlers.onStop?.(cs[k].c);
+  if (e.key === 'Enter' && k >= 0 && !e.target.closest('button')) handlers.onStop?.(cs[k].c);
 }
 // Mouse drag to scroll; touch uses native swipe scrolling. Mouse wheel scrolls sideways.
 export function initPathInput() {
