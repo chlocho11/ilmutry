@@ -1,4 +1,4 @@
-import { $, esc, open, close, onPanelClose, toast, asrLang, langOf, uid } from './util.js';
+import { $, esc, open, close, onPanelClose, toast, asrLang, langOf, uid, chatThread } from './util.js';
 import { S, teller, displayName, storiesOf, emit } from './state.js';
 import { relationTo } from './kin.js';
 import { conversationOptions, makeSession, callContext, conversationJournal, arrangeTurn, voiceDrafts } from './conversation.js';
@@ -26,7 +26,7 @@ export function openStoryCall(opts,onReview) {
   const fid=S.family.id, store=S.store, elder=!!opts.elder;
   const journal=conversationJournal(store,S.user?.id || 'demo',fid,()=>S.family?.id===fid ? S.snap?.conversations : null);
   const choices=conversationOptions(p.id,journal.rows(),storiesOf(p.id));
-  const name=displayName(p), kicker=name+"'s page · add a story";
+  const name=displayName(p);
   function start(choice,existing) {
     const session=existing || makeSession({familyId:fid,person:p,choice,
       mode:choices.primary || journal.rows().some(c=>c.person_id===p.id) ? 'new':'first',
@@ -36,56 +36,61 @@ export function openStoryCall(opts,onReview) {
   if (opts.story) return start({story:opts.story,conversation:journal.rows().filter(c=>c.chapter_id===opts.story.id).sort((a,b)=>b.updated_at.localeCompare(a.updated_at))[0]});
   if (opts.gap || opts.today || opts.question || !choices.primary) return start();
   const optHtml=(choice,i)=>{const c=choice.conversation,s=choice.story;
-    return `<button class="call-choice ${i===0?'primary':''}" data-continue="${i}"><div><strong>${i===0?'Continue ':''}“${esc(c?.title || s?.title || 'Our conversation')}”</strong><small>${s?.year?esc(s.year)+' · ':''}${c?esc(when(c.updated_at)):'From the family book · add more to it'}</small></div><span>Continue ›</span></button>`;};
+    return `<button class="call-choice ${i===0?'primary':''}" data-continue="${i}"><span><strong>${esc(c?.title || s?.title || 'Our conversation')}</strong><small>${s?.year?esc(s.year)+' · ':''}${c?esc(when(c.updated_at)):'From the family book'}</small></span><span>Continue ›</span></button>`;};
   const all=[choices.primary,...choices.others];
-  const pane=open(`<div class="kick">${esc(kicker)}</div><h2>Carry on, or something new?</h2>${optHtml(all[0],0)}
-    <button class="call-choice" id="newStory"><div><strong>Start a new story</strong><small>Talk about another memory</small></div><span>New ›</span></button>
-    ${!elder && all.length>1 ? '<h3>Or continue another one</h3>'+all.slice(1).map((c,i)=>optHtml(c,i+1)).join(''):''}
-    ${S.cfg.sampleVoiceSignIn && !elder?'<button class="btn ghost sm" id="voiceLogin">Sign in for live voice</button>':''}`);
+  const pane=open(`<section class="voice-room" aria-labelledby="pickStoryTitle"><header class="room-bar">
+    <div class="voice-stamp" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div><h2 id="pickStoryTitle">Choose a story</h2><p>${esc(name)}’s family book</p></div></header>
+    <div class="room-thread picker-choices">${optHtml(all[0],0)}
+    <button class="call-choice" id="newStory"><span><strong>Start a new story</strong><small>Talk about another memory</small></span><span aria-hidden="true">＋</span></button>
+    ${!elder && all.length>1 ? '<h3>Other stories</h3>'+all.slice(1).map((c,i)=>optHtml(c,i+1)).join(''):''}
+    ${S.cfg.sampleVoiceSignIn && !elder?'<button class="mode-switch" id="voiceLogin">Sign in for live voice</button>':''}</div></section>`);
   pane.querySelectorAll('[data-continue]').forEach(b=>b.onclick=()=>start(all[+b.dataset.continue]));
   $('#newStory',pane).onclick=()=>start();
   const signIn=$('#voiceLogin',pane);if(signIn)signIn.onclick=()=>{close();emit('sample-voice-sign-in');};
 
   function run(session) {
-    let closed=false, ending=false, saving=false, typed=false, phase='talk', status='connecting', lastSpoken='', lastLang='', quietUntil=0;
+    let closed=false, ending=false, saving=false, typed=opts.typed===true, phase='talk', status='connecting', lastSpoken='', lastLang='', quietUntil=0;
     let live=null,input=null, connecting=null, activeLive=false, hasHeadphones=localStorage.getItem('rooted_earphones')==='1';
-    let lastWrap='', pendingUploads=Promise.resolve(), speechId=0, replyId=0, caption='', interim=null, errorText='',consentAt=0;
+    let lastWrap='', pendingUploads=Promise.resolve(), speechId=0, replyId=0, interim=null, errorText='',consentAt=0;
     const orders=new Map();
     const abort=new AbortController();
     const rec=session.record;
     const token=journal.begin(rec.id);
     const drafts=voiceDrafts(S.user?.id || 'demo',rec,store);
-    const pane=open(`<section class="story-call"><div class="call-header"><button class="call-orb" id="callOrb" aria-label="Interrupt Rooted and talk"></button><div><div class="kick">${esc(kicker)}</div>
-      <h2>${session.mode==='continue'?'Continuing · '+esc(rec.title):'Tell me a story'}</h2><div class="meta" id="callStatus" role="status"></div></div></div>
-      <div id="callCurrent" class="call-current" aria-live="polite"></div><p id="liveCaption" class="meta"></p>
-      <div class="call-chat" id="chat"></div><div class="call-consent" id="callConsent" hidden></div>
-      <div class="call-composer" id="callComposer" hidden><textarea id="txt" placeholder="Reply in any language..." aria-label="Your reply" rows="2"></textarea><button id="send" class="send" aria-label="Send reply">↑</button></div>
-      <div class="call-tools"><button class="btn ghost sm" id="typeMode">Type instead</button><button class="btn ghost sm" id="finish">Wrap up</button>
-      <button class="btn ghost sm" id="keepLater">Keep for later</button><button class="btn ghost sm" id="history">See chat</button>
-      <button class="btn ghost sm" id="headphones" aria-pressed="${hasHeadphones}">Earphones</button><select id="callLang" aria-label="Call language"><option value="">Language</option>${languages.map(l=>'<option>'+esc(l)+'</option>').join('')}</select></div>
-      <p class="meta call-note" id="callNote" role="status"></p>${S.cfg.sampleVoiceSignIn?'<button class="btn ghost sm" id="voiceLogin">Sign in for live voice</button>':''}<p class="meta">Please leave out IC numbers, bank and health details.</p></section>`);
-    const q=id=>$('#'+id,pane), history=q('chat');
-    history.hidden=!session.earlier.length;
+    const pane=open(`<section class="voice-room" aria-labelledby="storyChatTitle"><header class="room-bar">
+      <div class="voice-stamp" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div>
+      <h2 id="storyChatTitle">${session.mode==='continue'?esc(rec.title || 'Continue your story'):'Story chat'}</h2><p>${esc(name)}’s family book</p></div></header>
+      <div class="room-thread" id="chat" tabindex="0" aria-label="Chat history"></div>
+      <div class="room-dock"><div class="room-notice" id="callConsent" hidden></div><p class="room-issue" id="callNote" role="status"></p>
+      ${S.cfg.sampleVoiceSignIn?'<button id="voiceLogin">Sign in for live voice</button>':''}
+      <div class="room-presence"><span class="status-dot" aria-hidden="true"></span><span id="callStatus" role="status"></span><button id="callOrb" hidden>Interrupt</button></div>
+      <div class="room-composer" id="callComposer" hidden><textarea id="txt" placeholder="Write a message…" aria-label="Your reply" rows="1"></textarea><button id="send" aria-label="Send reply">Send</button></div>
+      <div class="room-actions"><button class="mode-switch" id="typeMode">Use keyboard</button><select id="callLang" aria-label="Call language"><option value="">Language</option>${languages.map(l=>'<option>'+esc(l)+'</option>').join('')}</select>
+      <details class="room-more"><summary>More</summary><div><button id="keepLater">Keep for later</button><button id="headphones" aria-pressed="${hasHeadphones}">Earphones</button></div></details>
+      <button class="finish-chat" id="finish">Finish story</button></div>
+      <p class="room-privacy">Please leave out IC numbers, bank and health details.</p></div></section>`);
+    const q=id=>$('#'+id,pane), thread=chatThread(q('chat'),session.earlier);
+    thread.render(session.turns);
+    if(languages.includes(p.language))q('callLang').value=p.language;
     const work={leave}; active=work;
     const context=()=>callContext({session,person:p,conversations:journal.rows(),stories:storiesOf(p.id),
       familyPeople:S.snap.people.map(o=>({name:o.name,call:o.call_name,relation:o.id===p.id?'self':relationTo(S.g,p.id,o.id)})),elder});
     const hasStory=()=>rec.turns.some(t=>t.role==='user');
     function draw() {
       if (closed || active!==work) return;
-      const messages={connecting:'Opening the call...',listening:'Listening... just talk',thinking:'Hmm...',speaking:'Rooted is speaking',analysing:'Arranging your story...'};
-      q('callStatus').textContent=typed && status==='listening'?'Type your reply below':messages[status] || status;
-      q('callOrb').dataset.state=status;
-      q('callCurrent').textContent=lastSpoken || ' ';
-      q('liveCaption').textContent=caption;
+      const messages={connecting:'Connecting microphone…',listening:'Listening to you',thinking:'Rooted is thinking…',speaking:'Rooted is speaking',analysing:'Preparing your story…'};
+      q('callStatus').textContent=typed && status==='listening'?'Keyboard mode':messages[status] || status;
+      pane.querySelector('.room-presence').dataset.state=typed?'typing':status;
+      q('callOrb').hidden=typed || status!=='speaking';
       q('callNote').textContent=errorText;
       q('callComposer').hidden=!typed;
-      q('typeMode').textContent=typed?'Talk instead':'Type instead';
+      q('typeMode').textContent=typed?'Use microphone':'Use keyboard';
       q('finish').disabled=!hasStory() || ending;
       q('send').disabled=ending || (!activeLive && status==='thinking');
-      q('history').textContent=history.hidden?'See chat':'Hide chat';
-      const bubble=(t,old)=>`<div class="msg ${t.role==='user'?'me':'ai'} ${old?'earlier':''}"><small class="meta">${esc(t.role==='user'?name:'Rooted')}</small><div>${esc(t.text)}</div></div>`;
-      history.innerHTML=(session.earlier.length ? '<div class="call-divider">Last time</div>'+session.earlier.map(t=>bubble(t,true)).join('')+'<div class="call-divider">Today</div>' : '')+session.turns.map(t=>bubble(t,false)).join('');
-      q('callConsent').hidden=phase==='talk';
+      const consent=q('callConsent');
+      if(consent.dataset.phase===phase)return;
+      consent.dataset.phase=phase;consent.hidden=phase==='talk';
       if (phase==='correction') q('callConsent').innerHTML='<button class="btn amb" id="noChanges">No changes, carry on</button>';
       if (phase==='consent') q('callConsent').innerHTML='<div class="row"><button class="btn amb" id="saveChoice">'+(elder?'Yes, save it':'Review and save')+'</button><button class="btn ghost" id="laterChoice">Not yet</button></div>';
       if (q('noChanges')) q('noChanges').onclick=askConsent;
@@ -107,7 +112,7 @@ export function openStoryCall(opts,onReview) {
       }
       if (role==='assistant') lastSpoken=text;
       else lastLang=langOf(text);
-      caption=''; void checkpoint(); draw(); history.scrollTop=history.scrollHeight;
+      thread.render(session.turns,role);void checkpoint();draw();
     }
     async function wrap() {
       const stamp=rec.turns.length+':'+rec.recording_paths.length;
@@ -166,6 +171,7 @@ export function openStoryCall(opts,onReview) {
     function setStatus(value) { status=value; draw(); }
     async function speak(text) {
       if (closed || ending) return;
+      if (typed) {setStatus('listening');return;}
       const ticket=++speechId; setStatus('speaking'); await say(text,langOf(text),elder?.84:.94);
       if (ticket!==speechId || closed || ending) return;
       quietUntil=performance.now()+450; setStatus('listening');
@@ -233,7 +239,7 @@ export function openStoryCall(opts,onReview) {
           if (hasHeadphones && status==='speaking' && level>.1) { loudSince=loudSince || performance.now(); if (performance.now()-loudSince>250) interrupt(); }
           else loudSince=0;
         },onText:t=>{if (!echoes(t,lastSpoken)) userTurn(t);},
-        onCaption:text=>{caption=text;interim={role:'user',text};draw();},
+        onCaption:text=>{interim={role:'user',text};thread.caption('user',text);},
         onRecording:clip=>{interim=null;return keepClip(clip);},onError:fallbackError
       }).then(async value=>{if (closed || ending || typed) await value.stop(); else input=value;}).catch(fallbackError);
       connecting=task; return task;
@@ -244,7 +250,7 @@ export function openStoryCall(opts,onReview) {
       try {
         const next=await startRealtimeCall({context:context(),elder,getLanguage:()=>p.language,signal:abort.signal,
           onStatus:v=>{if(!closed && !ending) setStatus(v);},
-          onCaption:t=>{if (!closed && !ending) {if(t.role==='user')interim=t;caption=t.text;draw();}},
+          onCaption:t=>{if (!closed && !ending) {if(t.role==='user')interim=t;thread.caption(t.role,t.text);}},
           onTurn:t=>{if(closed || ending)return;if(t.role==='user'){interim=null;userTurn(t.text,true,t);}else append('assistant',t.text,t);},
           onDecision:d=>{
             if(closed || ending)return;
@@ -271,10 +277,9 @@ export function openStoryCall(opts,onReview) {
     q('finish').onclick=()=>{ if (phase==='correction') askConsent(); else if (phase==='talk') askCorrection(); };
     q('keepLater').onclick=()=>end('later');
     if(q('voiceLogin'))q('voiceLogin').onclick=async()=>{await leave();close();emit('sample-voice-sign-in');};
-    q('history').onclick=()=>{history.hidden=!history.hidden;draw();};
     q('headphones').onclick=e=>{hasHeadphones=!hasHeadphones;localStorage.setItem('rooted_earphones',hasHeadphones?'1':'0');e.currentTarget.setAttribute('aria-pressed',String(hasHeadphones));};
     q('typeMode').onclick=()=>{
-      typed=!typed; live?.setMuted(typed); if(typed){interrupt();q('txt').focus();}
+      typed=!typed; live?.setMuted(typed); if(typed){interrupt();const previous=input;input=null;void previous?.stop();q('txt').focus();}
       else if(!input && !activeLive){if(S.cfg.ai?.realtime) connecting=connectLive();else void listen();} draw();
     };
     q('callLang').onchange=e=>{
@@ -290,7 +295,8 @@ export function openStoryCall(opts,onReview) {
     };
     q('txt').onkeydown=e=>{if(e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();q('send').click();}};
     draw(); void checkpoint();
-    if(S.cfg.ai?.realtime) connecting=connectLive();
+    if(typed){q('txt').focus();void fallbackReply();}
+    else if(S.cfg.ai?.realtime) connecting=connectLive();
     else { void listen(); void fallbackReply(); }
   }
 }

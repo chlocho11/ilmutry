@@ -38,7 +38,7 @@ try {
   await boot();await page.evaluate(async()=>{await S.store.update('stories','am7',{photo_path:'existing-photo.jpg'});S.snap=await S.store.load(S.family.id);story();});
   assert.match(await page.locator('.call-choice.primary').innerText(),/Back to the market[\s\S]*3 days ago/);
   await page.click('.call-choice.primary');await page.waitForSelector('#txt',{state:'visible'});
-  assert.match(await page.locator('#callCurrent').textContent(),/有一天下大雨/);
+  await page.locator('#chat [role=log] .msg.ai').filter({hasText:'有一天下大雨'}).waitFor();
   assert.equal(await page.locator('#chat .earlier').count(),4);
   await page.fill('#txt','My neighbour covered the kuih with a red umbrella.');await page.click('#send');
   await page.click('#x');await page.evaluate(()=>story());await page.click('.call-choice.primary');
@@ -57,6 +57,8 @@ try {
   assert.match(saved.chapters.find(c=>c.id==='am7').original,/red umbrella/);
   useLive=true;await boot(true);await page.evaluate(()=>story({elder:true}));await page.click('#newStory');
   await page.waitForFunction(()=>!!window.liveSession);
+  await page.evaluate(()=>liveSession.onCaption({role:'user',text:'I sold books'}));
+  await page.locator('#chat .msg.me').filter({hasText:'I sold books'}).waitFor();
   await page.evaluate(async()=>{
     S.store.upload=async()=>{throw Error('offline');};
     liveSession.onTurn({role:'assistant',text:'Were you alone?',order:3,itemId:'late-answer'});
@@ -64,6 +66,7 @@ try {
     await liveSession.onRecording(new Blob(['a real local test blob'],{type:'audio/webm'}),{itemId:'test-user'});
   });
   const sequence=await page.locator('#chat .msg').allTextContents();
+  assert.equal(sequence.filter(t=>t.includes('I sold books')).length,1);
   assert(sequence.findIndex(t=>t.includes('I sold books'))<sequence.findIndex(t=>t.includes('Were you alone')));
   await page.click('#finish');
   assert.match(await page.evaluate(()=>window.requested),/Shall I save this for the family/);

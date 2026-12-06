@@ -51,6 +51,7 @@ try:
             page.click("#typeMode")
         page.fill("#txt", "My neighbour held a red umbrella over the kuih.")
         page.click("#send")
+        page.locator(".room-more summary").click()
         page.click("#keepLater")
         expect(page.locator("#ov")).not_to_have_class("on")
         page.reload(wait_until="domcontentloaded")

@@ -1,32 +1,13 @@
-.call-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:12px 0;padding:18px;text-align:left;border:1px solid var(--line);border-radius:18px;background:rgba(239,230,214,.04);color:var(--ink,#efe6d6)}
-.call-choice.primary{border-color:var(--amb);background:rgba(217,163,91,.12)}
-.call-choice strong,.call-header h2{font:600 25px/1.15 'Cormorant Garamond',serif}
-.call-choice small{display:block;color:var(--mut,#a89a86);margin-top:5px}
-.call-choice span:last-child{font:500 14px Inter,sans-serif;color:var(--amb)}
-.call-header{display:flex;align-items:center;gap:18px;padding:8px 36px 16px 0;border-bottom:1px solid var(--line)}
-.call-header h2{margin:4px 0!important;font-size:clamp(26px,4vw,38px)!important}
-.call-orb{width:78px;height:78px;flex:none;border:8px solid rgba(36,25,15,.8);border-radius:50%;background:radial-gradient(circle at 34% 31%,#fff1ca,#d9a35b 40%,#825220 73%,#382411);box-shadow:0 0 0 1px #89653c,0 0 22px #b885402e;cursor:pointer}
-.call-orb[data-state="speaking"],.call-orb[data-state="listening"]{animation:call-breathe 2.2s ease-in-out infinite}
-@keyframes call-breathe{50%{box-shadow:0 0 0 5px #d9a35b20,0 0 27px #d9a35b60}}
-.story-call .call-current{min-height:36px;margin:16px 0 8px;font:500 clamp(20px,3vw,29px)/1.4 'Cormorant Garamond','Noto Serif SC',serif}
-.call-chat{max-height:min(44vh,440px);overflow:auto;padding:2px 4px;overscroll-behavior:contain}
-.call-chat .msg{max-width:87%;margin:8px 0;overflow-wrap:anywhere}
-.call-chat .me{margin-left:auto}
-.call-chat .earlier{opacity:.6}
-.call-divider{display:flex;align-items:center;gap:10px;color:var(--mut,#a89a86);text-transform:uppercase;font:500 11px Inter;letter-spacing:.15em}
-.call-divider::before,.call-divider::after{content:'';height:1px;background:var(--line);flex:1}
-.story-call .row{margin-top:12px}
-.call-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
-.call-tools button,.call-tools select{min-height:44px}
-.call-tools select{max-width:145px;border:1px solid var(--line);border-radius:20px;background:#211b15;padding:8px;color:inherit}
-.call-composer{display:flex;align-items:center;gap:8px;margin:16px 0}
-.call-composer textarea{width:100%;resize:vertical;min-height:64px}
-.call-consent{border-left:2px solid var(--amb);padding:8px 14px;margin:12px 0}
-.call-note{min-height:1.3em}
-body.elder .story-call .btn,body.elder .call-choice{min-height:56px}
-@media(max-width:560px){.call-header{gap:12px}.call-orb{width:62px;height:62px}.call-chat{max-height:34vh}.call-tools .btn{padding:9px 13px}.call-choice{padding:15px}.call-choice strong{font-size:22px}}
-@media(prefers-reduced-motion:reduce){.call-orb{animation:none!important}}
-
+.call-choice {display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;margin:0 0 12px;padding:16px 18px;text-align:left;border:1px solid var(--edge);border-radius:16px;background:#fff;color:var(--ink-chat)}
+.call-choice.primary {border-color:#9eb69e;background:var(--wash)}
+.call-choice strong {display:block;font:600 24px/1.25 "Cormorant Garamond",Georgia,serif}
+.call-choice small {display:block;color:var(--soft);margin-top:4px;font-size:13px}
+.call-choice>span:last-child {color:var(--leaf);font:600 14px Inter,system-ui,sans-serif;flex:none}
+.call-choice:hover {border-color:var(--leaf)}
+.picker-choices h3 {margin:25px 0 10px;font:650 15px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--ink-chat)}
+.picker-choices #voiceLogin {color:var(--leaf);min-height:44px;text-decoration:underline}
+.call-divider {display:flex;align-items:center;gap:10px}
+.call-divider::before,.call-divider::after {content:"";height:1px;flex:1}
 .chat-home,.voice-room {
   --paper:#f7f8f1; --ink-chat:#183e33; --soft:#56685d; --edge:#cbd6c9;
   --leaf:#194b3b; --wash:#e2ecd9; --gold:#e6b962;
