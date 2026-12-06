@@ -24,6 +24,57 @@ export function open(html) {
 export function close() { $('#ov').classList.remove('on'); listeners.forEach(f => f()); }
 export const isOpen = () => $('#ov').classList.contains('on');
 
+// Keep completed messages stable while live captions change. Follow new speech
+// only when the reader is already near the end of the conversation.
+export function chatThread(container, earlier=[]) {
+  function bubble(role, text) {
+    const row=document.createElement('div');
+    row.className='msg '+(role==='user'?'me':'ai');
+    const label=document.createElement('span');
+    label.className='bubble-speaker';label.textContent=role==='user'?'You':'Rooted';
+    const words=document.createElement('div');words.textContent=text;
+    row.append(label,words);return row;
+  }
+  function divider(text) {
+    const line=document.createElement('div');line.className='call-divider';line.textContent=text;
+    container.append(line);
+  }
+  if(earlier.length){
+    divider('Last time');
+    for(const t of earlier){const row=bubble(t.role,t.text);row.classList.add('earlier');container.append(row);}
+    divider('Today');
+  }
+  const log=document.createElement('div');
+  log.setAttribute('role','log');log.setAttribute('aria-label','Conversation messages');
+  const pending=document.createElement('div');pending.setAttribute('aria-hidden','true');
+  container.append(log,pending);
+  const nearEnd=()=>container.scrollHeight-container.clientHeight-container.scrollTop<64;
+  function clearCaption(role){pending.querySelector(role==='user'?'.me':'.ai')?.remove();}
+  return {
+    render(turns,completedRole){
+      const follow=!log.childElementCount || nearEnd();
+      if(completedRole)clearCaption(completedRole);
+      turns.forEach((t,i)=>{
+        const text=t.text ?? t.content;
+        const old=log.children[i];
+        if(old && old.classList.contains(t.role==='user'?'me':'ai') && old.lastElementChild.textContent===text)return;
+        const row=bubble(t.role,text);
+        if(old)old.replaceWith(row);else log.append(row);
+      });
+      while(log.childElementCount>turns.length)log.lastElementChild.remove();
+      if(follow)container.scrollTop=container.scrollHeight;
+    },
+    caption(role,text){
+      const follow=nearEnd();
+      const row=pending.querySelector(role==='user'?'.me':'.ai');
+      if(!text)clearCaption(role);
+      else if(row)row.lastElementChild.textContent=text;
+      else pending.append(bubble(role,text));
+      if(follow)container.scrollTop=container.scrollHeight;
+    }
+  };
+}
+
 // Labels for a story's year.
 export const ylab = s => s.is_today ? 'Today' : s.year ? (s.approx ? 'c. ' : '') + s.year : 'Undated';
 export const sortKey = s => s.is_today ? 99999 : (s.year ?? 90000);

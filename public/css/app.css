@@ -304,24 +304,10 @@ body.library-page .grain{opacity:.035;z-index:12}
 @media(max-width:700px){.library-content{padding:20px 18px}.library-bar{min-height:58px;padding:8px 14px;gap:6px}.library-bar .tb{padding:7px 10px}.book-grid{gap:12px;align-items:flex-start}.book-tile,.new-book{width:calc((100% - 12px)/2);max-width:220px}.book-cover .cover-text,.new-book{padding-bottom:12px}.book-tile p,.cover-text small{font-size:11px}.tree-card{width:120px}.swipe-hint{display:block;margin:0 18px;text-align:center;color:var(--dim);font-size:12px}.steps3{grid-template-columns:1fr}.tree-heading{padding-bottom:4px}.hero .kick{font-size:11px}.hero .langs{gap:5px}.hero .langs span{font-size:12px}.hero .cta{gap:8px}.hero .cta button{padding-inline:14px}.kin-fields{grid-template-columns:1fr}.tree-person{padding-block:16px 10px}}
 
 
-.family-call{max-width:650px;margin:0 auto;text-align:center;padding-top:4vh}
-.family-call h2{margin-bottom:28px}
-.family-orb{display:grid;place-items:center;position:relative;margin:24px auto 22px;width:174px;height:174px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffe9bc 0,#e6b16e 14%,#ba8045 38%,#825439 67%,#382a20 92%);box-shadow:0 0 0 8px #a77c4820,0 0 80px #d9a35b38}
-.family-orb span{width:84%;height:84%;border:1px solid #ffffff18;border-radius:50%}
-.family-orb[data-state=listening]{animation:family-breathe 3.2s ease-in-out infinite}
-.family-orb[data-state=speaking]{animation:family-breathe .75s ease-in-out infinite}
-.family-orb[data-state=thinking],.family-orb[data-state=analysing]{animation:family-breathe 1.6s ease-in-out infinite;filter:saturate(.65)}
-@keyframes family-breathe{50%{transform:scale(1.04);box-shadow:0 0 0 12px #c6925027,0 0 86px #e3ad6650}}
-#callState{color:var(--amb);font-size:13px;letter-spacing:.08em}
-#familyCaption{font:500 clamp(21px,3vw,30px)/1.35 "Cormorant Garamond","Noto Serif SC",serif;min-height:2.7em;margin:10px auto;max-width:580px}
-.choose-language,.family-tools,#leaveFamily .row{justify-content:center}.choose-language button,.family-tools .btn{min-height:44px}
-#familyTyped{text-align:left;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px;margin:16px auto}
-#familyTyped .row{margin-top:4px;align-items:end}#familyText{flex:1;min-height:56px}.family-privacy{margin-top:28px}
-#familyMessages{text-align:left}#leaveFamily{padding:12px;border:1px solid var(--line);border-radius:14px}
 .review-kin{border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0;background:rgba(255,255,255,.025)}
 .review-field{display:grid;gap:5px;margin-top:8px}.review-field span{font-size:13px;color:var(--dim)}.review-field select{width:100%}
 #anotherKin{margin:12px 0}
-@media(max-width:640px){.family-call{padding-top:24px}.family-orb{width:148px;height:148px}.family-call h2{font-size:36px}.family-tools{gap:6px}.review-kin .kin-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.review-field span{font-size:12px}.review-kin input,.review-kin select{padding:10px}}
+@media(max-width:640px){.review-kin .kin-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.review-field span{font-size:12px}.review-kin input,.review-kin select{padding:10px}}
 
 
 body:not(.sample-voice-signin) [data-sample-voice]{display:none}

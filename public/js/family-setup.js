@@ -1,4 +1,4 @@
-import { $, $$, esc, open, close, onPanelClose, uid, toast, langOf } from './util.js';
+import { $, $$, esc, open, close, onPanelClose, uid, toast, langOf, chatThread } from './util.js';
 import { S, emit } from './state.js';
 import { say, stopSpeaking } from './ai.js';
 import { startRealtimeCall } from './realtime.js';
@@ -14,7 +14,7 @@ const scripts={
  ta:['வணக்கம்! உங்கள் பெயர் என்ன? வீட்டில் எப்படி அழைப்பார்கள்?','உங்கள் குடும்பத்தின் பெயர் என்ன?','இரு பக்கத்திலும் தாத்தா பாட்டியை எப்படி அழைப்பீர்கள்?','உங்கள் பெற்றோர், அத்தை, மாமா பற்றி சொல்ல முடியுமா?','உடன்பிறந்தவர்கள் அல்லது வேறு யாரைச் சேர்க்க விரும்புகிறீர்கள்?','நன்றி. உங்கள் குடும்ப மரத்தை வரைகிறேன். நீங்கள் சரிபார்க்கலாம்.']
 };
 const greeting='Hello! 你好, apa khabar! Which language are you most comfortable with? Just talk, or tap one below.';
-const labels={connecting:'Connecting...',listening:'Listening... just talk',speaking:'Rooted is speaking',thinking:'Hmm...',analysing:'Analysing... wait a minute ah',typing:'Type your reply'};
+const labels={connecting:'Connecting microphone…',listening:'Listening to you',speaking:'Rooted is speaking',thinking:'Rooted is thinking…',analysing:'Preparing your family tree…',typing:'Keyboard mode'};
 let active=null;
 onPanelClose(()=>{if(active)void active.leave();});
 async function ask(task,body,signal) {
@@ -27,34 +27,38 @@ async function ask(task,body,signal) {
 export function startFamilySetup(seed={}) {
   if(active)void active.leave();
   const messages=[...(seed.messages||[])];
-  let language=seed.language||'',state='connecting',caption='',typed=seed.typed===true,historyOn=false,choosing=!language;
+  let language=seed.language||'',state='connecting',typed=seed.typed===true,choosing=!language;
   let rt=null, voice=null, alive=true, process=0, busy=false, finishing=false, ready=false, muteUntil=0, leaveConfirm=false;
   let canUseRealtime=!!S.cfg.ai?.realtime, earphones=localStorage.getItem('rooted_headphones')==='1';
   const controller=new AbortController();
   let rtcController=null, inputOpening=false, queuedLanguage=null;
-  const pane=open(`<div class="family-call"><div class="kick">Start your family</div><h2>Tell me about your family</h2>
-    <button class="family-orb" id="familyOrb" aria-label="Interrupt Rooted and talk"><span></span></button>
-    <div id="callState" role="status" aria-live="polite"></div><p id="familyCaption" aria-live="polite"></p>
-    <div class="chips choose-language" id="familyLanguages">${languages.map(l=>`<button type="button" data-lang="${l}">${l}</button>`).join('')}</div>
-    <form id="familyTyped" hidden><label for="familyText" class="l">Your reply</label><div class="row"><textarea id="familyText" rows="2" placeholder="Tell Rooted..."></textarea><button class="btn amb" id="familySend">Send</button></div></form>
-    <p class="meta" id="familyIssue" role="status"></p><div class="row family-tools">
-    <button class="btn ghost sm" id="familyLang">Language</button><button class="btn ghost sm" id="familyPhones">Earphones</button>
-    <button class="btn ghost sm" id="familyMode">Type instead</button><button class="btn ghost sm" id="familyHistory">See chat</button><button class="btn amb sm" id="familyWrap">Wrap up</button></div>
-    <div class="chat" id="familyMessages" hidden></div><div id="leaveFamily" hidden><p>Leave? What you said so far won't be saved.</p><div class="row"><button class="btn ghost" id="stayFamily">Keep talking</button><button class="btn danger" id="leaveNow">Leave</button></div></div>
-    <p class="meta family-privacy">Please leave out IC numbers, bank and health details.</p></div>`);
+  const pane=open(`<section class="voice-room" aria-labelledby="familyChatTitle">
+    <header class="room-bar"><div class="voice-stamp" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div><h2 id="familyChatTitle">Family chat</h2><p>Building your family tree with Rooted</p></div></header>
+    <div class="room-thread" id="familyMessages" tabindex="0" aria-label="Chat history"></div>
+    <div class="room-dock"><div class="language-choices" id="familyLanguages"><span>Choose a language, or tell Rooted</span>
+    <div>${languages.map(l=>`<button type="button" data-lang="${l}">${l}</button>`).join('')}</div></div>
+    <div id="leaveFamily" class="room-notice" hidden><p>Leave this chat? Your family tree hasn’t been saved.</p><button id="stayFamily">Keep talking</button><button id="leaveNow">Leave chat</button></div>
+    <p class="room-issue" id="familyIssue" role="status"></p>
+    <div class="room-presence"><span class="status-dot" aria-hidden="true"></span><span id="callState" role="status"></span><button id="familyOrb" hidden>Interrupt</button></div>
+    <form class="room-composer" id="familyTyped" hidden><textarea id="familyText" rows="1" aria-label="Your reply" placeholder="Write a message…"></textarea><button id="familySend">Send</button></form>
+    <div class="room-actions"><button class="mode-switch" id="familyMode">Use keyboard</button><button id="familyLang" aria-controls="familyLanguages">Language</button>
+    <details class="room-more"><summary>More</summary><div><button id="familyPhones">Earphones</button></div></details>
+    <button class="finish-chat" id="familyWrap">Review tree</button></div>
+    <p class="room-privacy">Please leave out IC numbers, bank and health details.</p></div></section>`);
   const get=s=>$(s,pane);
+  const thread=chatThread(get('#familyMessages'));
+  thread.render(messages);
   const originalClose=$('#x').onclick;
   const update=()=>{
     if(!alive)return;
     const shown=typed && state==='listening'?'typing':state;
     get('#callState').textContent=labels[shown] || shown;
-    get('#familyOrb').dataset.state=shown;get('#familyCaption').textContent=caption;
-    get('#familyTyped').hidden=!typed;get('#familyMode').textContent=typed?'Talk instead':'Type instead';
+    pane.querySelector('.room-presence').dataset.state=shown;get('#familyOrb').hidden=typed || state!=='speaking';
+    get('#familyTyped').hidden=!typed;get('#familyMode').textContent=typed?'Use microphone':'Use keyboard';
     get('#familyPhones').setAttribute('aria-pressed',String(earphones));
     get('#familyLang').textContent=language || 'Language';get('#familyLanguages').hidden=!choosing;
-    get('#familyMessages').hidden=!historyOn;
-    if(historyOn)get('#familyMessages').innerHTML=messages.map(m=>`<div class="msg ${m.role==='user'?'me':'ai'}">${esc(m.content)}</div>`).join('');
-    get('#familyHistory').textContent=historyOn?'Hide chat':'See chat';
+    get('#familyLang').setAttribute('aria-expanded',String(choosing));
     get('#familyWrap').disabled=finishing;get('#familySend').disabled=busy || finishing;
     get('#leaveFamily').hidden=!leaveConfirm;
   };
@@ -74,10 +78,10 @@ export function startFamilySetup(seed={}) {
   function append(role,content,languageChoice=false) {
     if(!content?.trim())return;
     messages.push({role,content:content.trim(),...(languageChoice?{languageChoice:true}:{})});
-    caption=content;update();
+    thread.render(messages,role);update();
   }
   async function speak(text) {
-    const turn=++process;caption=text;state=typed?'listening':'speaking';update();
+    const turn=++process;state=typed?'listening':'speaking';update();
     if(!typed)await say(text,locale(language));
     if(!alive || turn!==process)return;
     muteUntil=Date.now()+450;state='listening';update();
@@ -123,7 +127,7 @@ export function startFamilySetup(seed={}) {
     inputOpening=true;
     try{
       const stream=await openVoiceInput({language:locale(language),canListen:()=>alive && !typed && !busy && !finishing && (state==='listening' && Date.now()>=muteUntil || earphones && state==='speaking'),
-        onText:t=>answer(t),onCaption:t=>{caption=t;update();},onError:e=>{if(alive && !finishing){typed=true;note(e.message);update();const prior=voice;voice=null;void prior?.stop();}}});
+        onText:t=>answer(t),onCaption:t=>thread.caption('user',t),onError:e=>{if(alive && !finishing){typed=true;note(e.message);update();const prior=voice;voice=null;void prior?.stop();}}});
       if(!alive || typed || finishing)await stream.stop();else voice=stream;
     }catch(e){if(alive && !finishing){typed=true;note(e.message || 'The microphone is unavailable. You can type instead.');update();}}
     finally{inputOpening=false;}
@@ -139,7 +143,7 @@ export function startFamilySetup(seed={}) {
     try{
       const call=await startRealtimeCall({sessionType:'family',context:{conversation_so_far:messages.map(m=>({role:m.role,text:m.content})),preferred_language:language},getLanguage:()=>language,signal,
         onTurn:({role,text})=>{if(alive && !finishing){const languageChoice=role==='user'&&languages.some(l=>l.toLowerCase()===text.toLowerCase());if(role==='user')choosing=false;append(role,text,languageChoice);}},
-        onCaption:({text})=>{if(alive){caption=text;update();}},
+        onCaption:({role,text})=>{if(alive)thread.caption(role,text);},
         onDecision:d=>{if(d.done){ready=true;if(state!=='speaking')void finish();}},
         onStatus:s=>{if(alive && !finishing){state=s;update();if(ready && s==='listening')void finish();}},
         onError:e=>{if(!alive || signal.aborted || finishing)return;note(e.message);if(rt){rt=null;canUseRealtime=false;void legacy();}}});
@@ -150,7 +154,6 @@ export function startFamilySetup(seed={}) {
   get('#familyLang').onclick=()=>{choosing=!choosing;update();};
   $$('[data-lang]',pane).forEach(b=>b.onclick=()=>{if(canUseRealtime&&!rt&&!typed){queuedLanguage=b.dataset.lang;language=queuedLanguage;choosing=false;update();return;}void answer(b.dataset.lang,true);});
   get('#familyPhones').onclick=()=>{earphones=!earphones;localStorage.setItem('rooted_headphones',earphones?'1':'0');update();};
-  get('#familyHistory').onclick=()=>{historyOn=!historyOn;update();};
   get('#familyWrap').onclick=finish;
   get('#familyMode').onclick=async()=>{
     if(finishing)return;
@@ -161,6 +164,9 @@ export function startFamilySetup(seed={}) {
     state='listening';update();if(typed)get('#familyText').focus();
   };
   get('#familyTyped').onsubmit=e=>{e.preventDefault();const box=get('#familyText');if(!box.value.trim()||busy)return;const msg=box.value;box.value='';void answer(msg);};
+  get('#familyText').onkeydown=e=>{
+    if(e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();get('#familyTyped').requestSubmit();}
+  };
   update();if(typed){void legacy();get('#familyText').focus();}else if(canUseRealtime)void live();else void legacy();
 }
 

@@ -47,9 +47,9 @@ try{
   await page.locator('[data-lang="English"]').click();
   if(!await page.locator('#familyText').isVisible())await page.locator('#familyMode').click();
   await page.locator('#familyText').fill('My name is June, call me Jun.');await page.locator('#familySend').click();
-  await page.locator('#familyCaption').filter({hasText:'family name'}).waitFor();
+  await page.locator('#familyMessages .msg.ai').filter({hasText:'family name'}).waitFor();
   await page.locator('#familyText').fill('June');await page.locator('#familySend').click();
-  await page.locator('#familyCaption').filter({hasText:'grandparents'}).waitFor();
+  await page.locator('#familyMessages .msg.ai').filter({hasText:'grandparents'}).waitFor();
   await page.locator('#familyWrap').click();
   await page.locator('#ff').fill('The June family');
   assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'June');
