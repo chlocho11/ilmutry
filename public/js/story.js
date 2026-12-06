@@ -16,19 +16,29 @@ const peopleList = p => S.snap.people.filter(x => x.id !== p.id).map(x => ({ id:
 /* ===================== call and review ===================== */
 export function storyChat(opts = {}) {
   const p=teller(); if (!p) return;
-  openStoryCall(opts,async ({session,journal,elder,back})=>{
+  openStoryCall(opts,async ({session,journal,drafts,elder,back})=>{
     const record=session.record;
-    const transcript=record.turns.map(t=>(t.role==='assistant'?'Historian':displayName(p))+': '+t.text).join('\n');
+    const transcript=record.turns.filter(t=>!t.topic_transition).map(t=>(t.role==='assistant'?'Historian':displayName(p))+': '+t.text).join('\n');
     const pane=open(`<div class="kick">Arranging</div><h2>Writing ${esc(displayName(p))}'s chapter</h2><div class="load">Keeping your own words...</div>`);
     const marker=pane.firstElementChild;
     const res=await arrange({teller:p, known:known(p), transcript, people:peopleList(p), gap:opts.gap, previous:session.story});
     if (!marker.isConnected || !isOpen()) return;
-    const ctx={session,journal,story:session.story,back};
+    const ctx={session,journal,drafts,story:session.story,back};
     if (!elder) return review(res,ctx);
     const chapters=res.chapters.map((c,k)=>({...c,_k:k}));
-    const ids=await commit({items:chapters,ppl:autoPeople(chapters),traits:(res.traits || []).map(t=>({...t,chapterRef:chapters[t.chapter]})),
-      ctx,status:'draft',updateStory:ctx.story});
-    close(); emit('saved',ids); toast('Saved for the family to check.'); void say('Thank you. Your story is saved for the family to check.','en',.84);
+    const request={items:chapters,ppl:autoPeople(chapters),traits:(res.traits || []).map(t=>({...t,chapterRef:chapters[t.chapter]})),ctx,status:'draft',updateStory:ctx.story};
+    async function save() {
+      try {
+        const ids=await commit(request);close(); emit('saved',ids);toast('Saved for the family to check.');
+        void say('Thank you. Your story is saved for the family to check.','en',.84);
+      } catch (err) {
+        const conflict=/another device|conflict/i.test(err.message);
+        const note=ctx.savedRows?'Your chapter is saved. Some family links still need checking.':conflict?'Someone else continued this story. Keep your telling as a separate chapter?':'Your conversation is open. Saving the chapter did not finish.';
+        const panel=open(`<h2>${esc(note)}</h2><div class="row"><button class="btn amb" id="retryChapter">${conflict?'Save separately':'Try again'}</button><button class="btn ghost" id="elderLater">Close</button></div>`);
+        $('#retryChapter',panel).onclick=async e=>{e.currentTarget.disabled=true;if(conflict){await forkForSave(ctx,chapters);request.updateStory=null;}void save();};$('#elderLater',panel).onclick=close;
+      }
+    }
+    await save();
   });
 }
 
@@ -101,7 +111,19 @@ function review(res, ctx) {
     $('#place', pane).onclick = async e => {
       e.target.disabled = true; e.target.textContent = 'Saving...';
       try { const ids = await commit({ items: items.filter(c => c.keep), ppl, traits: traits.filter(t => items[t.chapter].keep).map(t => ({ ...t, chapterRef: items[t.chapter] })), ctx, status: 'published', updateStory: ctx.story }); close(); emit('saved', ids); }
-      catch (err) { console.error(err); e.target.disabled = false; e.target.textContent = 'Save to the life path →'; toast('Could not save: ' + err.message); }
+      catch (err) {
+        e.target.disabled=false;e.target.textContent=ctx.savedRows?'Retry family links':'Save to the life path →';
+        if(ctx.savedRows) {
+          $$('input,select,textarea,#back',pane).forEach(el=>el.disabled=true);
+          toast('Your chapter is saved. Retry to finish its family links.');
+        } else if(/another device|conflict/i.test(err.message)) {
+          toast('Someone else continued this story. You can keep your telling as a separate chapter.');
+          const save=e.target, retry=save.onclick;
+          save.textContent='Save as a separate chapter';save.onclick=async event=>{
+            await forkForSave(ctx,items);save.onclick=retry;await retry(event);
+          };
+        } else toast('Could not save: '+err.message);
+      }
     };
   };
   draw();
@@ -109,10 +131,54 @@ function review(res, ctx) {
 
 /* ===================== save ===================== */
 
-export async function commit({ items, ppl, traits = [], ctx = {}, status = 'published', updateStory = null }) {
-  if (!items.length) throw new Error('Choose a chapter to keep.');
-  const p = teller(), fid = S.family.id, st = S.store;
-  let people = [...S.snap.people], rels = [...S.snap.relations];
+async function forkForSave(ctx,items) {
+  const prior=ctx.session.record;
+  const fork={...prior,id:uid(),chapter_id:null,status:'open',updated_at:new Date().toISOString()};
+  await ctx.journal.write(fork).catch(()=>{});
+  ctx.journal.forget(prior.id);ctx.session.record=fork;ctx.story=null;
+  items.forEach(c=>{delete c._id;});
+}
+
+async function saveChapters(items,ctx,status,updateStory,p,st) {
+  const record=ctx.session.record, fid=record.family_id;
+  const siblings=storiesOf(p.id).filter(s=>s.chat_id===record.id && s.id!==updateStory?.id);
+  const existing=items.map((c,i)=>{
+    if(i===0) return updateStory;
+    const byTitle=siblings.findIndex(s=>s.title===c.title && s.year===c.year);
+    const matches=siblings.filter(s=>s.year!=null && s.year===c.year);
+    const index=byTitle>=0 ? byTitle : matches.length===1 ? siblings.indexOf(matches[0]) : -1;
+    return index<0 ? null : siblings.splice(index,1)[0];
+  });
+  const priorPaths=existing.map(s=>s?recordingPaths(s):[]);
+  const allOld=new Set(priorPaths.flat());
+  const added=chapterRecordings(items,[],record.recording_paths.filter(path=>!allOld.has(path)),ctx.session.clips);
+  const rows=[];
+  for (const [index,c] of items.entries()) {
+    const old=existing[index];
+    if (c.attachment && !c.attachmentPath) {
+      const ext=c.attachment.name.match(/\.([a-z\d]{1,5})$/i)?.[1] || 'webm';
+      c.attachmentPath=await st.upload(fid,c.attachment,ext);
+    }
+    const paths=[...new Set([...priorPaths[index],...added[index],c.attachmentPath].filter(Boolean))];
+    c._id=old?.id || c._id || uid();
+    rows.push({id:c._id,family_id:fid,person_id:p.id,chat_id:record.id,told_by:old?.told_by || displayName(p),
+      year:c.today?null:c.year,approx:!!c.approx,is_today:!!c.today,
+      title:c.title || 'A memory',place:c.place || '',scene:SCENES.includes(c.scene)?c.scene:'generic',
+      original:c.original || '',en:c.en || '',ms:c.ms || '',summary:c.summary || '',ask:c.ask || [],status,
+      photo_path:old?.photo_path || null,recording_paths:paths,audio_path:paths[0] || null});
+  }
+  await ctx.journal.flush();
+  const conversation={...record,chapter_id:rows[0].id,status:'saved',updated_at:new Date().toISOString(),
+    recording_paths:[...new Set([...record.recording_paths,...items.map(c=>c.attachmentPath).filter(Boolean)])]};
+  const created=await st.saveConversationChapters({conversation,chapters:rows});
+  ctx.journal.forget(record.id);
+  await ctx.drafts?.clear().catch(()=>{});
+  return created;
+}
+async function saveFamilyLinks({items,ppl,traits,ctx},created,p,st) {
+  const fid=ctx.session.record.family_id;
+  const snap=await st.load(fid);
+  const people=[...snap.people], rels=[...snap.relations];
   const g = () => graph(people, rels);
   const addEdge = async e => {
     if (!e || e.a === e.b) return;
@@ -122,7 +188,7 @@ export async function commit({ items, ppl, traits = [], ctx = {}, status = 'publ
   // 1. people: create new ones, connect them (and anything that connection implies)
   const idFor = new Map();
   for (const m of ppl) {
-    if (m.action === 'skip') continue;
+    if (m.action === 'skip' || !items.some((c,i)=>m.chapters.has(c._k ?? i))) continue;
     let pid = m.personId;
     if (m.action === 'new') {
       const name = (m.name || m.mention || '').trim(); if (!name) continue;
@@ -130,7 +196,8 @@ export async function commit({ items, ppl, traits = [], ctx = {}, status = 'publ
       if (again && again.name.toLowerCase() === name.toLowerCase()) pid = again.id;
       else {
         const kinish = /^(ah|mak|pak|tok|atuk|nenek|uncle|auntie|aunty|paati|thatha|amma|appa)\b/i.test(name) || /[公婆妈爸哥姐弟妹叔姨舅]/.test(name);
-        const row = await st.insert('people', { family_id: fid, name, call_name: kinish ? name : null, gender: m.gender || 'u', aliases: m.mention && m.mention !== name ? [m.mention] : [] });
+        m.newId ||= uid();
+        const row = await st.insert('people', { id:m.newId, family_id: fid, name, call_name: kinish ? name : null, gender: m.gender || 'u', aliases: m.mention && m.mention !== name ? [m.mention] : [] });
         people.push(row); pid = row.id;
       }
     }
@@ -138,41 +205,24 @@ export async function commit({ items, ppl, traits = [], ctx = {}, status = 'publ
     idFor.set(m.key, pid);
     if (m.relation && !relationTo(g(), p.id, pid)) await addEdge(edgeFor(p.id, pid, m.relation));
   }
-  const existingPaths=updateStory ? recordingPaths(updateStory) : [];
-  const paths=chapterRecordings(items,existingPaths,ctx.session.record.recording_paths,ctx.session.clips);
-  const rows=[];
-  for (const [index,c] of items.entries()) {
-    const old=index===0 ? updateStory : null;
-    if (c.attachment && !c.attachmentPath) {
-      const ext=c.attachment.name.match(/\.([a-z\d]{1,5})$/i)?.[1] || 'webm';
-      c.attachmentPath=await st.upload(fid,c.attachment,ext);
-    }
-    if (c.attachmentPath && !paths[index].includes(c.attachmentPath)) paths[index].push(c.attachmentPath);
-    c._id=old?.id || c._id || uid();
-    rows.push({id:c._id,family_id:fid,person_id:p.id,year:c.today?null:c.year,approx:!!c.approx,is_today:!!c.today,
-      title:c.title || 'A memory',place:c.place || '',scene:SCENES.includes(c.scene)?c.scene:'generic',
-      original:c.original || '',en:c.en || '',ms:c.ms || '',summary:c.summary || '',ask:c.ask || [],status,
-      recording_paths:paths[index],audio_path:paths[index][0] || null});
+
+  for (const [i,story] of created.entries()) for (const m of ppl) {
+    const pid=idFor.get(m.key);
+    if(pid && m.chapters.has(items[i]._k ?? i)) await st.link(story.id,pid,m.mention);
   }
-  const primary=rows[0];
-  const record={...ctx.session.record,chapter_id:primary.id,status:'saved',updated_at:new Date().toISOString(),
-    recording_paths:[...new Set([...ctx.session.record.recording_paths,...items.map(c=>c.attachmentPath).filter(Boolean)])]};
-  await ctx.journal.flush();
-  const created=await st.saveConversationChapters({conversation:record,chapters:rows});
-  ctx.journal.forget(record.id);
-  try {
-    for (const [i,story] of created.entries()) for (const m of ppl) {
-      const pid=idFor.get(m.key);
-      if(pid && m.chapters.has(items[i]._k ?? i)) await st.link(story.id,pid,m.mention);
-    }
-    const existing=new Set(S.snap.traits.filter(t=>t.person_id===p.id).map(t=>t.en.toLowerCase()));
-    for (const t of traits) if (!existing.has(t.en.toLowerCase()) && t.chapterRef?._id) {
-      await st.insert('traits',{family_id:fid,person_id:p.id,zh:t.zh || '',en:t.en,why:t.why || '',story_id:t.chapterRef._id});
-      existing.add(t.en.toLowerCase());
-    }
-  } catch { toast('The chapter is saved. Some family links still need checking.'); }
+  const existing=new Set(snap.traits.filter(t=>t.person_id===p.id).map(t=>t.en.toLowerCase()));
+  for (const t of traits) if (!existing.has(t.en.toLowerCase()) && t.chapterRef?._id) {
+    await st.insert('traits',{family_id:fid,person_id:p.id,zh:t.zh || '',en:t.en,why:t.why || '',story_id:t.chapterRef._id});
+    existing.add(t.en.toLowerCase());
+  }
+}
+export async function commit({items,ppl,traits=[],ctx,status='published',updateStory=null}) {
+  if (!items.length) throw new Error('Choose a chapter to keep.');
+  const p=person(ctx.session.record.person_id), st=S.store;
+  ctx.savedRows ||= await saveChapters(items,ctx,status,updateStory,p,st);
+  if(ppl.length || traits.length) await saveFamilyLinks({items,ppl,traits,ctx},ctx.savedRows,p,st);
   await refresh().catch(()=>toast('Your chapter is saved. Reopen the book to refresh the path.'));
-  return created.map(s=>s.id);
+  return ctx.savedRows.map(s=>s.id);
 }
 
 // Elder mode: link people automatically (no review screen); stories are saved as "to check".

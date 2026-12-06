@@ -39,7 +39,7 @@ export function companionFallback(ctx) {
   const inLang=(en,zh,ms)=>lang==='zh' ? zh : lang==='ms' ? ms : en;
   let reply;
   const stop=!!latest && /^(?:i(?:'m| am) tired|i want to stop|let.?s stop|that.?s all|enough for today|今天到这里|累了|saya penat|cukup dulu)[.!。！]?$/i.test(latest.trim());
-  if (!latest && ctx.mode!=='continue' && ctx.focus?.gap) {
+  if (!latest && ctx.session_mode!=='continue' && ctx.focus?.gap) {
     const [a,b]=ctx.focus.gap;
     reply=inLang(`What do you remember from between ${a} and ${b}, ${name}?`,`${name}，${a}到${b}年之间，你还记得什么？`,`${name}, apa yang masih diingat antara ${a} dan ${b}?`);
   } else if (!latest && ctx.focus?.today) reply=inLang('What would you like the younger ones to remember?','你最想让孩子们记得什么？','Apa yang mahu dipesan kepada anak cucu?');

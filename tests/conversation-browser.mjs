@@ -35,7 +35,7 @@ try {
       document.querySelector('#x').onclick=(await import('/js/util.js')).close;
     },live);
   }
-  await boot();await page.evaluate(()=>story());
+  await boot();await page.evaluate(async()=>{await S.store.update('stories','am7',{photo_path:'existing-photo.jpg'});S.snap=await S.store.load(S.family.id);story();});
   assert.match(await page.locator('.call-choice.primary').innerText(),/Back to the market[\s\S]*3 days ago/);
   await page.click('.call-choice.primary');await page.waitForSelector('#txt',{state:'visible'});
   assert.match(await page.locator('#callCurrent').textContent(),/有一天下大雨/);
@@ -53,22 +53,32 @@ try {
   assert.equal(saved.chapters.length,9);
   assert.equal(saved.conv.status,'saved');assert.equal(saved.conv.chapter_id,'am7');
   assert.equal(saved.chapters.find(c=>c.id==='am7').recording_paths.length,2);
+  assert.equal(saved.chapters.find(c=>c.id==='am7').photo_path,'existing-photo.jpg');
   assert.match(saved.chapters.find(c=>c.id==='am7').original,/red umbrella/);
   useLive=true;await boot(true);await page.evaluate(()=>story({elder:true}));await page.click('#newStory');
   await page.waitForFunction(()=>!!window.liveSession);
-  await page.evaluate(()=>liveSession.onTurn({role:'user',text:'I sold books in 1964.'}));
+  await page.evaluate(async()=>{
+    S.store.upload=async()=>{throw Error('offline');};
+    liveSession.onTurn({role:'assistant',text:'Were you alone?',order:3,itemId:'late-answer'});
+    liveSession.onTurn({role:'user',text:'I sold books in 1964.',order:2,itemId:'test-user'});
+    await liveSession.onRecording(new Blob(['a real local test blob'],{type:'audio/webm'}),{itemId:'test-user'});
+  });
+  const sequence=await page.locator('#chat .msg').allTextContents();
+  assert(sequence.findIndex(t=>t.includes('I sold books'))<sequence.findIndex(t=>t.includes('Were you alone')));
   await page.click('#finish');
   assert.match(await page.evaluate(()=>window.requested),/Shall I save this for the family/);
   await page.click('#laterChoice');await page.waitForSelector('#ov.on',{state:'hidden'});
+  await boot(true);
   await page.evaluate(()=>story({elder:true}));assert.equal(await page.locator('.call-choice').count(),2);
   await page.click('.call-choice.primary');
   await page.evaluate(()=>liveSession.onTurn({role:'user',text:'My sister came too.'}));
   await page.click('#finish');
   await page.evaluate(()=>{window.realSave=S.store.saveConversationChapters;S.store.saveConversationChapters=async()=>{throw Error('test write failure');};});
-  await page.click('#saveChoice');await page.waitForSelector('#callOrb');
+  await page.click('#saveChoice');await page.waitForSelector('#retryChapter');
   assert(!await page.evaluate(()=>window.spoken?.some(s=>s.includes('is saved'))));
   await page.evaluate(()=>{S.store.saveConversationChapters=window.realSave;});
-  await page.click('#finish');await page.click('#saveChoice');await page.waitForSelector('#ov.on',{state:'hidden'});
+  await page.click('#retryChapter');await page.waitForSelector('#ov.on',{state:'hidden'});
   assert.equal(await page.evaluate(async()=>(await S.store.load(S.family.id)).stories.filter(s=>s.status==='draft').length),1);
+  assert.equal(await page.evaluate(async()=>(await S.store.load(S.family.id)).stories.find(s=>s.status==='draft').recording_paths.length),1);
   assert.deepEqual(errors,[]);console.log('PASS: sample resume, interruption, same-chapter save, appended clip, live Elder consent, failed save and retry');
 } finally {await browser.close();}

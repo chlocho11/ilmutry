@@ -1,7 +1,7 @@
-import { $, esc, open, close, onPanelClose, toast, asrLang, langOf } from './util.js';
-import { S, teller, displayName, storiesOf } from './state.js';
+import { $, esc, open, close, onPanelClose, toast, asrLang, langOf, uid } from './util.js';
+import { S, teller, displayName, storiesOf, emit } from './state.js';
 import { relationTo } from './kin.js';
-import { conversationOptions, makeSession, callContext, conversationJournal } from './conversation.js';
+import { conversationOptions, makeSession, callContext, conversationJournal, arrangeTurn, voiceDrafts } from './conversation.js';
 import { companionTurn, wrapConversation, say, stopSpeaking, changesSubject, answerToConsent } from './ai.js';
 import { openVoiceInput, echoes } from './orb.js';
 import { startRealtimeCall } from './realtime.js';
@@ -40,16 +40,21 @@ export function openStoryCall(opts,onReview) {
   const all=[choices.primary,...choices.others];
   const pane=open(`<div class="kick">${esc(kicker)}</div><h2>Carry on, or something new?</h2>${optHtml(all[0],0)}
     <button class="call-choice" id="newStory"><div><strong>Start a new story</strong><small>Talk about another memory</small></div><span>New ›</span></button>
-    ${!elder && all.length>1 ? '<h3>Or continue another one</h3>'+all.slice(1).map((c,i)=>optHtml(c,i+1)).join(''):''}`);
+    ${!elder && all.length>1 ? '<h3>Or continue another one</h3>'+all.slice(1).map((c,i)=>optHtml(c,i+1)).join(''):''}
+    ${S.cfg.sampleVoiceSignIn && !elder?'<button class="btn ghost sm" id="voiceLogin">Sign in for live voice</button>':''}`);
   pane.querySelectorAll('[data-continue]').forEach(b=>b.onclick=()=>start(all[+b.dataset.continue]));
   $('#newStory',pane).onclick=()=>start();
+  const signIn=$('#voiceLogin',pane);if(signIn)signIn.onclick=()=>{close();emit('sample-voice-sign-in');};
 
   function run(session) {
     let closed=false, ending=false, saving=false, typed=false, phase='talk', status='connecting', lastSpoken='', lastLang='', quietUntil=0;
     let live=null,input=null, connecting=null, activeLive=false, hasHeadphones=localStorage.getItem('rooted_earphones')==='1';
-    let lastWrap='', pendingUploads=Promise.resolve(), speechId=0, replyId=0, caption='', interim=null, errorText='';
+    let lastWrap='', pendingUploads=Promise.resolve(), speechId=0, replyId=0, caption='', interim=null, errorText='',consentAt=0;
+    const orders=new Map();
     const abort=new AbortController();
     const rec=session.record;
+    const token=journal.begin(rec.id);
+    const drafts=voiceDrafts(S.user?.id || 'demo',rec,store);
     const pane=open(`<section class="story-call"><div class="call-header"><button class="call-orb" id="callOrb" aria-label="Interrupt Rooted and talk"></button><div><div class="kick">${esc(kicker)}</div>
       <h2>${session.mode==='continue'?'Continuing · '+esc(rec.title):'Tell me a story'}</h2><div class="meta" id="callStatus" role="status"></div></div></div>
       <div id="callCurrent" class="call-current" aria-live="polite"></div><p id="liveCaption" class="meta"></p>
@@ -58,7 +63,7 @@ export function openStoryCall(opts,onReview) {
       <div class="call-tools"><button class="btn ghost sm" id="typeMode">Type instead</button><button class="btn ghost sm" id="finish">Wrap up</button>
       <button class="btn ghost sm" id="keepLater">Keep for later</button><button class="btn ghost sm" id="history">See chat</button>
       <button class="btn ghost sm" id="headphones" aria-pressed="${hasHeadphones}">Earphones</button><select id="callLang" aria-label="Call language"><option value="">Language</option>${languages.map(l=>'<option>'+esc(l)+'</option>').join('')}</select></div>
-      <p class="meta call-note" id="callNote" role="status"></p><p class="meta">Please leave out IC numbers, bank and health details.</p></section>`);
+      <p class="meta call-note" id="callNote" role="status"></p>${S.cfg.sampleVoiceSignIn?'<button class="btn ghost sm" id="voiceLogin">Sign in for live voice</button>':''}<p class="meta">Please leave out IC numbers, bank and health details.</p></section>`);
     const q=id=>$('#'+id,pane), history=q('chat');
     history.hidden=!session.earlier.length;
     const work={leave}; active=work;
@@ -90,11 +95,16 @@ export function openStoryCall(opts,onReview) {
     function checkpoint() {
       rec.turns=[...session.earlier,...session.turns]; rec.updated_at=new Date().toISOString();
       if (!rec.title) rec.title=shortTitle(session.turns.find(t=>t.role==='user')?.text);
-      return journal.write(rec).catch(()=>{errorText='Family sync paused. Your conversation is kept on this device.'; draw();});
+      return journal.write(rec,token).catch(()=>{errorText='Family sync paused. Your conversation is kept on this device.'; draw();});
     }
-    function append(role,text) {
+    function append(role,text,meta={}) {
       if (!text?.trim()) return;
-      session.turns.push({role,text:text.trim(),at:new Date().toISOString()});
+      const itemId=meta.itemId || (meta.order!=null ? uid():null);
+      if (itemId && meta.order!=null) orders.set(itemId,meta.order);
+      arrangeTurn(session.turns,{role,text:text.trim(),at:new Date().toISOString(),...(itemId?{item_id:itemId}:{})},orders);
+      if (role==='user' && itemId) {
+        const clip=session.clips.find(c=>c.itemId===itemId); if (clip) clip.transcript=text.trim();
+      }
       if (role==='assistant') lastSpoken=text;
       else lastLang=langOf(text);
       caption=''; void checkpoint(); draw(); history.scrollTop=history.scrollHeight;
@@ -106,18 +116,26 @@ export function openStoryCall(opts,onReview) {
       if (rec.turns.length+':'+rec.recording_paths.length!==stamp) return;
       lastWrap=stamp; Object.assign(rec,wrapped); await checkpoint();
     }
-    async function keepClip(clip, target=session) {
-      if (!clip.blob?.size) return;
-      const saved={...clip,ext:clip.ext || (/mp4/.test(clip.blob.type)?'m4a':/ogg/.test(clip.blob.type)?'ogg':'webm')};
-      target.clips.push(saved);
-      async function upload() {
-        if (saved.path) return;
-        saved.path=await store.upload(fid,saved.blob,saved.ext);
-        target.record.recording_paths.push(saved.path); await checkpoint();
-      }
-      pendingUploads=pendingUploads.catch(()=>{}).then(upload);
-      try { await pendingUploads; } catch { errorText='A voice clip is waiting to upload. Retry before saving.'; draw(); }
+    async function uploadClip(clip) {
+      const complete=await drafts.upload(clip);
+      Object.assign(clip,complete);
+      if (!rec.recording_paths.includes(clip.path)) rec.recording_paths.push(clip.path);
+      if (clip.itemId) clip.transcript=rec.turns.find(t=>t.item_id===clip.itemId)?.text || clip.transcript;
+      await checkpoint();
     }
+    async function keepClip(clip) {
+      if (!clip.blob?.size) return;
+      const saved={...clip,id:uid(),scope:drafts.scope,at:Date.now(),ext:clip.ext || (/mp4/.test(clip.blob.type)?'m4a':/ogg/.test(clip.blob.type)?'ogg':'webm')};
+      session.clips.push(saved);
+      pendingUploads=pendingUploads.catch(()=>{}).then(()=>uploadClip(saved));
+      try { await pendingUploads; } catch { errorText='A voice clip is waiting to upload. It can be retried when you return.'; draw(); }
+    }
+    pendingUploads=drafts.list().then(async clips=>{
+      for (const clip of clips) {
+        if (session.clips.some(c=>c.id===clip.id)) continue;
+        session.clips.push(clip);await uploadClip(clip);
+      }
+    }).catch(()=>{});
     async function stopMedia() {
       speechId++; stopSpeaking(); abort.abort();
       const call=live,voice=input; live=null;input=null;activeLive=false;
@@ -127,20 +145,22 @@ export function openStoryCall(opts,onReview) {
       if (closed || ending) return;
       closed=true; if(active===work) active=null;
       // Save a partial spoken turn if the transport died before its final caption.
-      if (interim?.role==='user' && interim.text?.trim()) append('user',interim.text);
+      if (interim?.role==='user' && interim.text?.trim()) append('user',interim.text,interim);
       void checkpoint(); await stopMedia(); await wrap();
     }
     async function end(choice) {
       if (ending || closed || (choice==='save' && !hasStory())) return;
-      ending=true; status='analysing'; draw(); await stopMedia(); await wrap();
+      ending=true; status='analysing'; draw();
+      if (interim?.role==='user' && interim.text?.trim()) append('user',interim.text,interim);
+      await stopMedia(); await wrap();
       if (choice==='later') { closed=true; active=null; close(); return toast('Ready to continue another day.'); }
       if (!q('callOrb') || !document.getElementById('ov')?.classList.contains('on')) { closed=true; if(active===work) active=null; return; }
       try {
         for (const clip of session.clips.filter(c=>!c.path)) {
-          clip.path=await store.upload(fid,clip.blob,clip.ext); rec.recording_paths.push(clip.path);
+          await uploadClip(clip);
         }
         await checkpoint(); closed=true; active=null; saving=true;
-        await onReview({session,journal,elder,back:()=>start(null,session)});
+        await onReview({session,journal,drafts,elder,back:()=>start(null,session)});
       } catch (e) { if (!saving) { ending=false; typed=true; errorText='Unable to save your voice clip. Please try again.'; draw(); } else { toast('Could not prepare the chapter. Your conversation is still open.'); start(null,session); } }
     }
     function setStatus(value) { status=value; draw(); }
@@ -154,7 +174,7 @@ export function openStoryCall(opts,onReview) {
       if (activeLive && live) { live.requestReply('Say exactly this one question aloud now: '+JSON.stringify(text)); lastSpoken=text; draw(); }
       else { append('assistant',text); void speak(text); }
     }
-    function askConsent() { if(ending || closed) return; phase='consent'; prompt(consentLine(p,elder,lastLang)); draw(); }
+    function askConsent() { if(ending || closed) return; phase='consent';consentAt=session.turns.length;prompt(consentLine(p,elder,lastLang)); draw(); }
     function askCorrection() {
       if (elder) return askConsent();
       phase='correction';
@@ -165,28 +185,38 @@ export function openStoryCall(opts,onReview) {
       const ticket=++replyId; setStatus('thinking');
       const result=await companionTurn(context());
       if (closed || ending || ticket!==replyId) return;
+      if (result.start_new && session.mode==='continue') return switchTopic(null,true);
+      if (phase==='consent' && result.save_choice && session.turns.slice(consentAt).some(t=>t.role==='user')) return end(result.save_choice);
+      if (phase==='consent') return askConsent();
       rec.unfinished_topics=result.unfinished_topics || rec.unfinished_topics;
       if ((result.ready_to_wrap_up || result.wants_to_stop) && elder) return askConsent();
       if (result.ready_to_wrap_up || result.wants_to_stop) phase='correction';
       append('assistant',result.reply); await speak(result.reply);
     }
-    async function switchTopic(text) {
+    async function switchTopic(text,moveLast=false) {
       if (closed || ending) return;
+      if(moveLast) {
+        const last=session.turns.findLastIndex(t=>t.role==='user');
+        if(last>=0) {
+          text=session.turns[last].text;
+          session.turns.slice(last).forEach(t=>t.topic_transition=true);
+          await checkpoint();
+        }
+      }
       closed=true; active=null; await stopMedia(); await wrap();
       const next=makeSession({familyId:fid,person:p,mode:'new'});
       if(text) next.turns.push({role:'user',text,at:new Date().toISOString()});
       run(next);
     }
-    function userTurn(text,fromLive=false) {
+    function userTurn(text,fromLive=false,meta={}) {
       if (closed || ending || !text.trim()) return;
       if (session.mode==='continue' && changesSubject(text)) return void switchTopic(text);
       if (phase==='consent') {
         const answer=answerToConsent(text,true);
         if (answer) return void end(answer);
       }
-      append('user',text);
+      append('user',text,meta);
       if (phase==='correction') return askConsent();
-      if (phase==='consent' && !fromLive) return askConsent();
       if(!fromLive) void fallbackReply();
     }
     function fallbackError(e) {
@@ -212,20 +242,20 @@ export function openStoryCall(opts,onReview) {
       try {
         const next=await startRealtimeCall({context:context(),elder,signal:abort.signal,
           onStatus:v=>{if(!closed && !ending) setStatus(v);},
-          onCaption:t=>{if (!closed && !ending) {interim=t;caption=t.text;draw();}},
-          onTurn:t=>{if(closed || ending)return; interim=null; if(t.role==='user') userTurn(t.text,true); else append('assistant',t.text);},
+          onCaption:t=>{if (!closed && !ending) {if(t.role==='user')interim=t;caption=t.text;draw();}},
+          onTurn:t=>{if(closed || ending)return;if(t.role==='user'){interim=null;userTurn(t.text,true,t);}else append('assistant',t.text,t);},
           onDecision:d=>{
             if(closed || ending)return;
             rec.unfinished_topics=d.unfinished_topics || [];void checkpoint();
-            if (phase==='consent' && d.save_choice && session.turns.at(-1)?.role==='user') return void end(d.save_choice);
-            if (d.start_new && session.mode==='continue') return void switchTopic();
+            if (phase==='consent' && d.save_choice && session.turns.slice(consentAt).some(t=>t.role==='user')) return void end(d.save_choice);
+            if (d.start_new && session.mode==='continue') return void switchTopic(null,true);
             if ((d.ready_to_wrap_up || d.wants_to_stop) && phase==='talk') askCorrection();
           },
-          onRecording:blob=>keepClip({blob,transcript:''}),
+          onRecording:(blob,meta={})=>keepClip({blob,itemId:meta.itemId,transcript:''}),
           onError:e=>{
             if (closed || ending || !activeLive) return;
             activeLive=false; live?.stop(); live=null; fallbackError(e); setStatus('listening');
-            if (interim?.role==='user') append('user',interim.text);
+            if (interim?.role==='user') append('user',interim.text,interim);
             interim=null; void checkpoint();
           }});
         if (closed || ending || !activeLive) await next.stop();
@@ -238,6 +268,7 @@ export function openStoryCall(opts,onReview) {
     q('callOrb').onclick=()=>{if (status==='speaking') interrupt(); else if (typed) q('typeMode').click();};
     q('finish').onclick=()=>{ if (phase==='correction') askConsent(); else if (phase==='talk') askCorrection(); };
     q('keepLater').onclick=()=>end('later');
+    if(q('voiceLogin'))q('voiceLogin').onclick=async()=>{await leave();close();emit('sample-voice-sign-in');};
     q('history').onclick=()=>{history.hidden=!history.hidden;draw();};
     q('headphones').onclick=e=>{hasHeadphones=!hasHeadphones;localStorage.setItem('rooted_earphones',hasHeadphones?'1':'0');e.currentTarget.setAttribute('aria-pressed',String(hasHeadphones));};
     q('typeMode').onclick=()=>{
