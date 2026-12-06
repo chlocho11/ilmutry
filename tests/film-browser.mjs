@@ -31,6 +31,7 @@ try {
     document.addEventListener('playing', e => window.trackPlayback(e.target.currentSrc), true);
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
+      window.playingElement = this;
       this.onplaying ||= () => window.trackPlayback(this.currentSrc);
       return play.apply(this, arguments);
     };
@@ -97,6 +98,11 @@ try {
   await page.click('#watchChapter');
   assert(await page.locator('#head').textContent().then(t=>t.includes('Kuih at the morning market')));
   assert.equal(await page.locator('#lang .on').getAttribute('data-l'), 'en');
+  await page.click('[data-l=none]');
+  await page.click('#play');
+  await page.waitForFunction(() => document.querySelector('#note').textContent.includes("No recording yet · AI voice reading Ah Ma's words"));
+  await page.waitForFunction(() => window.playingElement?.currentTime > 0);
+  assert.deepEqual(spoken.at(-1), {text:'天还没亮就起身做 kuih，一块卖五分钱。全部卖完，才可以回家。',language:'zh'});
   await page.click('#bMore');
   await page.setInputFiles('#au', {name:'family-note.wav', mimeType:'audio/wav', buffer:wav(2.2)});
   await page.waitForSelector('#ov.on', {state:'hidden'});
@@ -107,6 +113,19 @@ try {
   await page.click('#play');
   await page.waitForFunction(() => document.querySelector('#time').textContent.includes('0:02'));
   await page.click('#play');
+  const wave = page.locator('#wave');
+  const box = await wave.boundingBox();
+  await wave.click({position:{x:Math.round(box.width*.55),y:Math.round(box.height/2)}});
+  const progress = Number(await wave.getAttribute('aria-valuenow'));
+  assert(progress>=53 && progress<=57);
+  await page.waitForTimeout(300);
+  assert.equal(Number(await wave.getAttribute('aria-valuenow')),progress,'paused progress stays put');
+  await page.click('#play');
+  await page.waitForFunction(()=>window.playingElement.currentTime>1.2);
+  await page.click('#seg [data-v=path]');
+  assert.equal(await page.evaluate(()=>window.playingElement.paused),true,'leaving film stops its sound');
+  await page.click('.stop[data-id=am4]');
+  await page.click('#watchChapter');
   await page.click('#bMore');
   await page.setInputFiles('#ph',{name:'photo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a25kAAAAASUVORK5CYII=','base64')});
   await page.waitForSelector('#ov.on', {state:'hidden'});
