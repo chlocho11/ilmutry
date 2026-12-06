@@ -1,0 +1,48 @@
+/* Fit both languages and a visible playback clock around the transport controls. */
+#subs {
+  max-height: 36vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#wave { touch-action: manipulation; }
+.credit-controls {
+  position: fixed;
+  bottom: max(16px, var(--safe-b));
+  left: 0;
+  right: 0;
+  justify-content: center;
+  padding: 8px;
+  background: var(--bg);
+}
+@media (max-width: 640px) {
+  #head { top: max(105px, calc(88px + var(--safe-t))); }
+  #head .title { font-size: clamp(32px, 9vw, 50px); }
+  #subs { bottom: calc(194px + var(--safe-b)); max-height: 36dvh; }
+  #subs .orig { font-size: 18px; line-height: 1.5; }
+  #subs .tr { font-size: 17px; line-height: 1.4; margin-top: 7px; }
+  #bar { padding: 8px 14px max(10px, var(--safe-b)); }
+  #bar .player { gap: 6px; }
+  #bar .pb { width: 44px; height: 44px; }
+  #bar .lang { margin-left: auto; }
+  #bar .lang button { min-width: 36px; min-height: 42px; }
+  #bar .time { display: inline; font-size: 12px; }
+  #bar .wave { height: 28px; gap: 2px; }
+  #bar .tline { margin-top: 5px; }
+  #bar .note { margin-top: 4px; }
+  #bar .yr { min-height: 40px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #head, #phead { top: 68px; left: 4vw; max-width: 39vw; }
+  #head .title, #phead h1 { font-size: clamp(24px, 5.5vh, 35px); }
+  #head .place { font-size: 16px; }
+  #subs { left: auto; right: 4vw; top: 68px; bottom: 110px; width: 50vw; max-height: none; transform: none; }
+  #subs .orig { font-size: 16px; line-height: 1.4; }
+  #subs .tr { font-size: 16px; line-height: 1.3; }
+  #bar { padding: 6px 4vw max(6px, var(--safe-b)); }
+  #bar .pb { width: 40px; height: 40px; }
+  #bar .nav { width: 36px; height: 36px; }
+  #bar .wave { height: 32px; }
+  #bar .tline { margin-top: 2px; }
+  #bar .note { margin-top: 1px; }
+}
+

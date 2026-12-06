@@ -1,93 +1,139 @@
-// The film: each chapter is a full-screen old-photo scene with their words as subtitles.
-// Plays their real recorded voice when there is one, otherwise reads the words aloud.
-import { $, $$, esc, sleep, ylab, era, open, close, toast, langOf, pronoun } from './util.js';
+// Film presentation, playback controls and chapter editing.
+import { $, $$, esc, ylab, era, open, close, toast, pronoun } from './util.js';
 import { svgScene, SCENES, SCENE_LBL } from './scenes.js';
 import { S, teller, storiesOf, mentionsIn, ageAt, displayName, refresh, emit } from './state.js';
 import { relationTo } from './kin.js';
-import { say, stopSpeaking } from './ai.js';
+import { FilmPlayer } from './film-player.js';
+import { narration, recordingPaths } from './film-media.js';
 
-const N = 64;
-let playing = false, film = false, prog = 0, dur = 8, tick = null, audio = null;
-const L = () => (teller() ? storiesOf(teller().id) : []);
-const stage = $('#stage');
+const L = () => teller() ? storiesOf(teller().id) : [];
+let lastMode, duration = 0;
+const player = new FilmPlayer(paint, preference => {
+  if (S.cur === L().length - 1) return credits();
+  renderFilm(S.cur + 1, preference);
+  player.play();
+});
 
-export function renderFilm(i = S.cur) {
-  const list = L(); if (!list.length) { $('#head').innerHTML = ''; $('#subs').innerHTML = ''; $('#track').innerHTML = ''; return; }
-  S.cur = (i + list.length) % list.length; const c = list[S.cur], p = teller();
-  const old = $$('.scene', stage), s = document.createElement('div'); s.className = 'scene';
-  s.innerHTML = c.photo_path ? '<img alt="">' : svgScene(c.scene); stage.prepend(s);
-  if (c.photo_path) S.store.mediaUrl(c.photo_path).then(u => { if (u) s.querySelector('img').src = u; else s.innerHTML = svgScene(c.scene); });
+export function renderFilm(i = S.cur, preference = null) {
+  const list = L();
+  if (!list.length) {
+    stop();
+    for (const id of ['head', 'subs', 'track']) document.getElementById(id).replaceChildren();
+    return;
+  }
+  S.cur = (i + list.length) % list.length;
+  const c = list[S.cur], p = teller(), stage = $('#stage');
+  const old = $$('.scene', stage), s = document.createElement('div');
+  s.className = 'scene';
+  s.innerHTML = svgScene(c.scene);
+  stage.prepend(s);
+  if (c.photo_path) S.store.mediaUrl(c.photo_path).then(url => {
+    if (!url || !s.isConnected) return;
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => s.replaceChildren(img);
+    img.src = url;
+  }).catch(() => {});
   requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('on')));
-  old.forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 1300); });
+  old.forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 1200); });
   const e = era(ageAt(p, c));
-  $('#head').innerHTML = `<div class="fade"><div class="kick">Chapter ${S.cur + 1} · ${esc(ylab(c))}${e ? ' · ' + esc(e) : ''}${c.status === 'draft' ? ' · to check' : ''}</div><h1 class="title">${esc(c.title)}</h1><div class="place">${esc(c.place || '')}</div></div>`;
-  subs();
-  $('#track').innerHTML = list.map((x, k) => `<button class="yr ${k === S.cur ? 'on' : ''}" data-k="${k}">${esc(ylab(x))}</button>`).join('');
-  $$('#track .yr').forEach(b => b.onclick = () => { stop(); renderFilm(+b.dataset.k); });
+  $('#head').innerHTML = '<div class="fade"><div class="kick">Chapter ' + (S.cur + 1) + ' of ' + list.length + ' · ' + esc(ylab(c)) + (e ? ' · ' + esc(e) : '') + (c.status === 'draft' ? ' · to check' : '') + '</div><h1 class="title">' + esc(c.title) + '</h1><div class="place">' + esc(c.place) + '</div></div>';
+  $('#track').innerHTML = list.map((x, k) => '<button class="yr ' + (k === S.cur ? 'on' : '') + '" data-k="' + k + '" aria-label="' + esc(ylab(x) + ', ' + x.title) + '"' + (k === S.cur ? ' aria-current="step"' : '') + '>' + esc(ylab(x)) + '</button>').join('');
+  $$('#track .yr').forEach(b => b.onclick = () => renderFilm(+b.dataset.k));
   $('#track .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-  wave(c); stopVoice();
-  $('#note').textContent = c.audio_path ? `Playing ${pronoun(p)[1]} own recorded voice` : 'No recording for this chapter yet, so the words are read aloud.';
+  let seed = 5381;
+  for (const ch of c.original || c.title) seed = Math.imul(seed, 33) ^ ch.codePointAt(0);
+  $('#wave').innerHTML = Array.from({ length: 64 }, (_, k) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const h = 16 + Math.round(80 * (seed / 4294967296) * Math.sin(Math.PI * (k + 8) / 80));
+    return '<i style="height:' + h + '%"></i>';
+  }).join('');
+  lastMode = null;
+  player.load(c, S.store, preference);
+  // load() stops the previous chapter before setting the new one.
+  subs();
 }
-export function subs() {
-  const c = L()[S.cur], p = teller(); if (!c) return;
-  const tr = S.lang === 'en' ? c.en : S.lang === 'ms' ? c.ms : '';
-  $('#subs').innerHTML = `<div class="fade"><div class="speaker">${esc(displayName(p))}${p.language ? ' · in ' + esc(p.language) : ''}</div><div class="orig">“${esc(c.original || c.summary || c.title)}”</div>${tr && tr !== c.original ? `<div class="tr">${esc(tr)}</div>` : ''}</div>`;
-}
-function wave(c) {
-  const text = c.original || c.title; let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  $('#wave').innerHTML = Array.from({ length: N }, (_, k) => { h = (h * 1103515245 + 12345) >>> 0; const v = .25 + ((h >>> 8) % 100) / 100 * .75 * Math.sin(Math.PI * k / N + .3); return `<i style="height:${Math.max(10, Math.round(v * 100))}%"></i>`; }).join('');
-  const cjk = /[一-鿿]/.test(text); dur = Math.max(5, Math.min(60, Math.round(cjk ? [...text].length * .32 : text.split(/\s+/).length * .42))); prog = 0; paint();
-}
-function paint() {
-  const bars = $('#wave').children, n = Math.round(prog * N);
-  for (let k = 0; k < bars.length; k++) bars[k].classList.toggle('p', k < n);
-  const t = Math.round(prog * dur), f = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
-  $('#time').textContent = `${f(t)} / ${f(Math.round(dur))}`;
-}
-function stopVoice() { clearInterval(tick); tick = null; playing = false; $('#play').textContent = '▶'; $('#play').setAttribute('aria-label', 'Play'); try { audio?.pause(); } catch {} audio = null; stopSpeaking(); }
-export function stop() { film = false; stopVoice(); }
 
-async function voice() {
-  stopVoice(); playing = true; $('#play').textContent = '❚❚'; $('#play').setAttribute('aria-label', 'Pause');
-  const c = L()[S.cur]; const t0 = performance.now();
-  const url = c.audio_path ? await S.store.mediaUrl(c.audio_path) : null;
-  if (!playing) return false;
-  if (url) {
-    audio = new Audio(url);
-    return new Promise(res => {
-      audio.onloadedmetadata = () => { if (isFinite(audio.duration)) dur = audio.duration; };
-      audio.ontimeupdate = () => { if (audio) { prog = Math.min(1, audio.currentTime / (audio.duration || dur)); paint(); } };
-      audio.onended = () => { prog = 1; paint(); stopVoice(); res(true); };
-      audio.onerror = () => { stopVoice(); res(true); };
-      audio.play().catch(() => { stopVoice(); res(false); });
+export function subs() {
+  const c = L()[S.cur], p = teller();
+  if (!c || !p) return;
+  const tr = S.lang === 'none' ? '' : c[S.lang];
+  $('#subs').innerHTML = '<div class="fade"><div class="speaker">' + esc(displayName(p)) + (p.language ? ' · in ' + esc(p.language) : '') + '</div><div class="orig">“' + esc(c.original || c.summary || c.title) + '”</div>' + (tr ? '<div class="tr" lang="' + S.lang + '">' + esc(tr) + '</div>' : '') + '</div>';
+}
+
+function clock(seconds) {
+  const n = Math.max(0, Math.floor(seconds + .001));
+  return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+}
+
+function paint(state) {
+  const c = L()[S.cur], p = teller();
+  if (!c || !p) return;
+  S.lang = state.mode;
+  if (lastMode !== S.lang) {
+    lastMode = S.lang;
+    $$('#lang button').forEach(b => {
+      const selected = b.dataset.l === S.lang;
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
     });
+    subs();
   }
-  tick = setInterval(() => { prog = Math.min(1, (performance.now() - t0) / (dur * 1000)); paint(); }, 100);
-  const text = c.original || c.summary || c.title;
-  await say(text, langOf(text));
-  if (!playing) return false;
-  while (playing && prog < 1) await sleep(100);
-  prog = 1; paint(); stopVoice(); return true;
+  $('#play').textContent = state.playing ? '❚❚' : '▶';
+  $('#play').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+  const name = displayName(p), words = narration(c, S.lang);
+  const lang = S.lang === 'ms' ? 'Bahasa Malaysia' : 'English';
+  let note;
+  if (state.original) note = (state.playing ? 'Playing ' : 'Listen to ') + name + "'s real voice";
+  else if (S.lang === 'none') note = "No recording yet · AI voice reading " + name + "'s words";
+  else if (words.translated) note = 'AI voice reading the ' + lang + ' translation';
+  else note = lang + " translation unavailable · reading " + name + "'s own words";
+  $('#note').textContent = state.message || note;
+  duration = state.duration;
+  const wave = $('#wave'), ratio = duration ? Math.min(1, state.elapsed / duration) : 0;
+  const bars = wave.children;
+  const activeBars = Math.round(ratio * bars.length);
+  for (let k = 0; k < bars.length; k++) bars[k].classList.toggle('p', k < activeBars);
+  wave.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  const estimated = player.chapter?.spokenDuration > 0;
+  const time = clock(state.elapsed) + ' / ' + (duration ? (estimated ? '~' : '') + clock(duration) : '--:--');
+  wave.setAttribute('aria-valuetext', time);
+  $('#time').textContent = time;
 }
-export async function playFilm() {
+
+export function stop() { player.stop(); }
+export function playFilm() {
   if (!L().length) return;
-  if (playing) { stop(); return; }
-  film = true;
-  while (film) {
-    const ok = await voice(); if (!ok || !film) break;
-    await sleep(1400); if (!film) break;
-    if (S.cur === L().length - 1) { film = false; credits(); break; }
-    renderFilm(S.cur + 1);
-  }
+  if (player.chapter?.playing) return stop();
+  if (player.chapter?.story.id !== L()[S.cur].id) renderFilm(S.cur);
+  return player.play();
 }
+
 export function initFilmControls(onAdd) {
   $('#play').onclick = playFilm;
-  $('#wave').onclick = () => { if (!playing) playFilm(); };
-  $('#prev').onclick = () => { stop(); renderFilm(S.cur - 1); };
-  $('#next').onclick = () => { stop(); if (S.cur === L().length - 1) return credits(); renderFilm(S.cur + 1); };
-  $$('#lang button').forEach(b => b.onclick = () => { S.lang = b.dataset.l; $$('#lang button').forEach(x => x.classList.toggle('on', x === b)); subs(); });
+  const wave = $('#wave');
+  wave.tabIndex = 0;
+  wave.setAttribute('role', 'slider');
+  wave.setAttribute('aria-label', 'Seek within this chapter');
+  wave.setAttribute('aria-valuemin', '0');
+  wave.setAttribute('aria-valuemax', '100');
+  wave.onclick = e => {
+    if (!duration) return player.play();
+    const box = wave.getBoundingClientRect();
+    player.seek(duration * Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)));
+  };
+  wave.onkeydown = e => {
+    if (!['Home', 'End', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+    e.stopPropagation(); e.preventDefault();
+    const seconds = Number(wave.getAttribute('aria-valuenow')) * duration / 100;
+    player.seek(e.key === 'Home' ? 0 : e.key === 'End' ? duration : seconds + (e.key === 'ArrowRight' ? 5 : -5));
+  };
+  $('#prev').onclick = () => renderFilm(Math.max(0, S.cur - 1));
+  $('#next').onclick = () => S.cur === L().length - 1 ? credits() : renderFilm(S.cur + 1);
+  $$('#lang button').forEach(b => b.onclick = () => player.select(b.dataset.l));
   $('#bMore').onclick = () => chapterPanel(L()[S.cur], onAdd);
 }
+
 
 /* ---------- chapter details / edit ---------- */
 export function chapterPanel(c, onAdd) {
@@ -148,7 +194,8 @@ export function credits() {
     ${mems.length ? `<h3>With memories from</h3>${[...new Set(mems.map(m => m.author_name || 'Family'))].map(n => `<p>${esc(n)}</p>`).join('')}` : ''}
     <h3>Chapters</h3>${list.map(c => `<p>${esc(ylab(c))} · ${esc(c.title)}</p>`).join('')}
     <h3>Made with</h3><p>Rooted · built with ILMUcode</p>${last ? `<p class="zh" style="margin-top:60px">${esc(last.original || '')}</p>` : ''}
-    <div class="row" style="justify-content:center;margin-top:40px"><button class="btn" id="again">Watch again</button><button class="btn ghost" id="topath">Back to the path</button></div></div>`);
+    <p>Told by ${esc(displayName(p))}, kept by ${esc(S.family.name)}.</p></div>
+    <div class="row credit-controls"><button class="btn" id="again">Watch again</button><button class="btn ghost" id="topath">Back to the path</button></div>`);
   $('#again', pane).onclick = () => { close(); renderFilm(0); playFilm(); };
   $('#topath', pane).onclick = () => { close(); emit('go', 'path'); };
 }
