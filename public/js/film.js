@@ -4,7 +4,7 @@ import { svgScene, SCENES, SCENE_LBL } from './scenes.js';
 import { S, teller, storiesOf, mentionsIn, ageAt, displayName, refresh, emit } from './state.js';
 import { relationTo } from './kin.js';
 import { FilmPlayer } from './film-player.js';
-import { narration, recordingPaths } from './film-media.js';
+import { narration, recordingUrls } from './film-media.js';
 
 const L = () => teller() ? storiesOf(teller().id) : [];
 let lastMode, duration = 0;
@@ -139,47 +139,87 @@ export function initFilmControls(onAdd) {
 export function chapterPanel(c, onAdd) {
   if (!c) return; stop(); const p = teller();
   const ppl = mentionsIn(c.id);
-  const pane = open(`<div class="kick">Chapter · ${esc(ylab(c))}</div><h2>${esc(c.title)}</h2><div class="lead">${esc(c.place || '')}</div>
+  const chapterNumber = L().findIndex(story => story.id === c.id) + 1;
+  const pane = open(`<div class="kick" data-editor>Chapter ${chapterNumber} · ${esc(ylab(c))}</div><h2>${esc(c.title)}</h2><div class="lead">${esc(c.place || '')}</div>
     ${c.status === 'draft' ? `<div class="ready" style="margin-top:14px"><span>Recorded in elder mode. Check the details, then mark it as checked.</span><button class="btn sm amb" id="pub">Mark as checked</button></div>` : ''}
     ${c.summary ? `<p class="q" style="font-size:22px">${esc(c.summary)}</p>` : ''}
+    <div class="row"><button class="btn amb" id="watchChapter">Watch this chapter</button><button class="btn ghost" id="more">Continue this story</button></div>
     <h3>People in this chapter</h3><div class="chips">${ppl.map(l => `<span>${esc(displayName(l.person))}${relationTo(S.g, p.id, l.person.id) ? ' · ' + esc(relationTo(S.g, p.id, l.person.id)) : ''}</span>`).join('') || '<span>None linked yet</span>'}</div>
     <h3>Ask ${esc(displayName(p))} next time</h3>${(c.ask || []).map(q => `<div class="q" style="font-size:22px;margin:10px 0">${esc(q)}</div>`).join('') || '<p class="lead">No questions yet.</p>'}
-    <div class="row"><button class="btn" id="more">Continue this story</button></div>
-    <h3>Edit</h3>
+    <h3>Edit this chapter</h3>
     <div class="g2"><input type="text" id="ey" value="${esc(c.is_today ? 'Today' : c.year ?? '')}" placeholder="Year" aria-label="Year"><input type="text" id="et" value="${esc(c.title)}" aria-label="Title"></div>
     <div class="g2" style="margin-top:8px"><select id="es" aria-label="Scene">${SCENES.map(s => `<option value="${s}" ${s === c.scene ? 'selected' : ''}>${SCENE_LBL[s]}</option>`).join('')}</select><input type="text" id="ep" value="${esc(c.place || '')}" placeholder="Place" aria-label="Place"></div>
-    <div class="fld"><label>In ${esc(displayName(p))}'s words</label><textarea id="eo">${esc(c.original || '')}</textarea><label>English</label><textarea id="ee">${esc(c.en || '')}</textarea><label>Bahasa Malaysia</label><textarea id="em">${esc(c.ms || '')}</textarea></div>
+    <div class="fld"><label for="summary">Summary</label><textarea id="summary">${esc(c.summary || '')}</textarea><label for="eo">In ${esc(displayName(p))}'s words</label><textarea id="eo">${esc(c.original || '')}</textarea><label for="ee">English</label><textarea id="ee">${esc(c.en || '')}</textarea><label for="em">Bahasa Malaysia</label><textarea id="em">${esc(c.ms || '')}</textarea></div>
     <div class="row"><button class="btn amb" id="save">Save changes</button></div>
-    <h3>Photo and voice</h3><div class="lead">Replace the drawn scene with a real photo, or attach ${esc(pronoun(p)[1])} voice recording.</div>
-    <div class="row"><label class="btn ghost" style="cursor:pointer">Choose photo<input type="file" accept="image/*" id="ph" hidden></label>${c.photo_path ? '<button class="btn ghost" id="rmph">Remove photo</button>' : ''}
-    <label class="btn ghost" style="cursor:pointer">Attach voice file<input type="file" accept="audio/*" id="au" hidden></label></div>
+    <h3>Photo and voice</h3><div class="lead">Choose a family photo or a voice note of up to 20 MB.</div>
+    <div class="row"><button class="btn ghost" id="pickPhoto">Choose photo</button><input type="file" accept="image/*" id="ph" hidden>${c.photo_path ? '<button class="btn ghost" id="rmph">Remove photo</button>' : ''}
+    <button class="btn ghost" id="pickAudio">Attach their real voice</button><input type="file" accept="audio/*,.opus,.ogg,.m4a,.aac,.mp3,.wav,.webm,.amr,.3gp" id="au" hidden><button class="btn ghost" id="rmau" hidden>Remove recording</button></div>
+    <p class="lead" id="editorStatus" role="status"></p>
     <div class="row" style="margin-top:30px"><button class="btn danger" id="del">Delete chapter</button></div>`);
-  const pub = $('#pub', pane); if (pub) pub.onclick = async () => { await S.store.update('stories', c.id, { status: 'published' }); await refresh(); toast('Marked as checked'); close(); };
+  const marker = $('[data-editor]', pane), store = S.store, fid = S.family.id;
+  const isCurrent = () => marker.isConnected && $('#ov').classList.contains('on');
+  let busy = false;
+  async function change(action, success, removesChapter = false) {
+    if (busy) return;
+    busy = true;
+    const controls = $$('button,textarea,select,input', pane);
+    controls.forEach(el => { el.disabled = true; });
+    $('#editorStatus', pane).textContent = 'Saving...';
+    try {
+      await action();
+      if (S.store !== store || S.family.id !== fid) return;
+      await refresh();
+      if (!isCurrent()) return;
+      const index = storiesOf(p.id).findIndex(story => story.id === c.id);
+      if (index >= 0) { S.cur = index; if (S.view === 'film') renderFilm(index); }
+      close(); toast(success);
+      if (removesChapter) emit('go', 'path');
+    } catch (error) {
+      if (isCurrent()) $('#editorStatus', pane).textContent = error.message || 'Could not save. Please try again.';
+    } finally {
+      busy = false;
+      controls.forEach(el => { el.disabled = false; });
+    }
+  }
+  const update = patch => store.update('stories', c.id, patch);
+  const pub = $('#pub', pane); if (pub) pub.onclick = () => change(() => update({ status: 'published' }), 'Marked as checked');
+  $('#watchChapter', pane).onclick = () => { S.cur = chapterNumber - 1; close(); emit('go', 'film'); };
   $('#more', pane).onclick = () => onAdd?.({ story: c });
-  $('#save', pane).onclick = async () => {
+  $('#save', pane).onclick = () => {
     const v = $('#ey', pane).value.trim(), today = /today|now|kini|现在/i.test(v), m = v.match(/\d{4}/);
-    await S.store.update('stories', c.id, { is_today: today, year: today ? null : m ? +m[0] : null, approx: /c\.|~|about|sekitar/i.test(v), title: $('#et', pane).value.trim() || c.title, scene: $('#es', pane).value, place: $('#ep', pane).value.trim(), original: $('#eo', pane).value.trim(), en: $('#ee', pane).value.trim(), ms: $('#em', pane).value.trim() });
-    await refresh(); toast('Saved'); close();
+    if (v && !today && !m) { $('#editorStatus', pane).textContent = 'Enter a year, an approximate year or Today.'; return; }
+    change(() => update({ is_today: today, year: today ? null : m ? +m[0] : null, approx: !today && /c\.|~|about|sekitar/i.test(v), title: $('#et', pane).value.trim() || c.title, scene: $('#es', pane).value, place: $('#ep', pane).value.trim(), summary: $('#summary', pane).value.trim(), original: $('#eo', pane).value.trim(), en: $('#ee', pane).value.trim(), ms: $('#em', pane).value.trim() }), 'Chapter updated');
   };
-  $('#ph', pane).onchange = async e => {
-    const f = e.target.files[0]; if (!f) return; toast('Uploading photo...');
-    const blob = await shrink(f); const path = await S.store.upload(S.family.id, blob, 'jpg');
-    await S.store.update('stories', c.id, { photo_path: path }); await refresh(); toast('Photo added'); close();
+  $('#pickPhoto', pane).onclick = () => $('#ph', pane).click();
+  $('#pickAudio', pane).onclick = () => $('#au', pane).click();
+  $('#ph', pane).onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    change(async () => update({ photo_path: await store.upload(fid, await shrink(f), 'jpg') }), 'Photo added');
   };
-  const rmph = $('#rmph', pane); if (rmph) rmph.onclick = async () => { await S.store.update('stories', c.id, { photo_path: null }); await refresh(); close(); };
-  $('#au', pane).onchange = async e => {
-    const f = e.target.files[0]; if (!f) return; if (f.size > 24e6) return toast('That file is too big (max 24 MB)');
-    toast('Uploading voice...'); const ext = (f.name.split('.').pop() || 'm4a').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const path = await S.store.upload(S.family.id, f, ext); await S.store.update('stories', c.id, { audio_path: path }); await refresh(); toast('Voice attached'); close();
+  const rmph = $('#rmph', pane); if (rmph) rmph.onclick = () => change(() => update({ photo_path: null }), 'Photo removed');
+  const rmau = $('#rmau', pane);
+  if (c.audio_path || c.recording_paths?.length) rmau.hidden = false;
+  else if (c.voice_file) recordingUrls(c, store).then(urls => { rmau.hidden = !urls.length; }).catch(() => {});
+  const sampleOverride = c.voice_file && store.mode === 'local' ? { voice_file: null } : {};
+  rmau.onclick = () => change(() => update({ audio_path: null, recording_paths: [], ...sampleOverride }), 'Recording removed');
+  $('#au', pane).onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 20 * 1024 * 1024) return toast('Choose a voice note of up to 20 MB.');
+    const ext = f.name.match(/\.([a-z0-9]{1,8})$/i)?.[1].toLowerCase() || 'audio';
+    change(async () => {
+      const path = await store.upload(fid, f, ext);
+      return update({ audio_path: path, recording_paths: [path], ...sampleOverride });
+    }, 'Voice attached');
   };
   let sure = false;
-  $('#del', pane).onclick = async e => { if (!sure) { sure = true; e.target.textContent = 'Tap again to delete'; return; } await S.store.remove('stories', c.id); await refresh(); toast('Chapter deleted'); close(); emit('go', 'path'); };
+  $('#del', pane).onclick = e => { if (!sure) { sure = true; e.target.textContent = 'Tap again to delete'; return; } change(() => store.remove('stories', c.id), 'Chapter deleted', true); };
 }
 export function shrink(file, max = 1600) {
   return new Promise((res, rej) => {
     const img = new Image();
-    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k; cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); cv.toBlob(b => b ? res(b) : rej(new Error('image')), 'image/jpeg', .82); };
-    img.onerror = rej; img.src = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(url); const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); cv.toBlob(b => b ? res(b) : rej(new Error('The photo could not be converted.')), 'image/jpeg', .82); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('This photo could not be opened. Try a JPEG or PNG.')); }; img.src = url;
   });
 }
 
