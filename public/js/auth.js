@@ -17,7 +17,7 @@ export function welcome(cloudOk) {
         <p class="lead" style="text-align:center;min-height:1.5em" id="msg">${esc(msg)}</p>
         <div class="row" style="justify-content:center"><button class="btn ghost sm" id="demo">Just look around with a sample family</button></div>
       </div></div>`);
-    $('#x').hidden = true;
+    $('#x').hidden = false;
     $$('[data-m]', pane).forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     const go = async () => {
       const e = $('#ae', pane).value.trim(), pw = $('#ap', pane).value;
@@ -34,7 +34,7 @@ export function welcome(cloudOk) {
     };
     $('#go', pane).onclick = go; $('#ap', pane).onkeydown = e => e.key === 'Enter' && go();
     const fp = $('#fp', pane); if (fp) fp.onclick = async () => { const e = $('#ae', pane).value.trim(); if (!e) return draw('Type your email first.'); try { await S.store.sendReset(e); draw('Password reset email sent.'); } catch (err) { draw(err.message); } };
-    $('#demo', pane).onclick = () => { localStorage.setItem('rooted_demo', '1'); location.reload(); };
+    $('#demo', pane).onclick = () => { close(); emit('sample-library'); };
   };
   draw(cloudOk ? '' : '');
 }
@@ -47,16 +47,16 @@ export function familyGate() {
     <div class="authbox">
       <h3>Join your family</h3><div class="lead">Got a 6-letter code from a relative?</div>
       <div class="g2" style="grid-template-columns:1fr auto;margin-top:8px"><input type="text" id="jc" value="${esc(code)}" placeholder="e.g. 7KD2QX" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.2em"><button class="btn" id="join">Join</button></div>
-      <h3>Or start a new one</h3>
-      <div class="fld"><label for="fn">Family name</label><input type="text" id="fn" placeholder="e.g. The Lim family"></div>
+      <h3>Or start a new family book</h3>
+
       <div class="fld"><label for="yn">Your name</label><input type="text" id="yn" value="${esc(name)}" placeholder="How relatives know you"></div>
-      <div class="row"><button class="btn amb" id="mk" style="flex:1">Create family</button></div>
+      <div class="row"><button class="btn amb" id="mk" style="flex:1">Start your family →</button></div>
       <p class="lead" id="msg" style="text-align:center"></p>
       <div class="row" style="justify-content:center"><button class="btn ghost sm" id="out">Sign out</button></div></div></div>`);
-  $('#x').hidden = true;
+  $('#x').hidden = false;
   const msg = t => $('#msg', pane).textContent = t;
-  $('#join', pane).onclick = async () => { try { const id = await S.store.joinFamily($('#jc', pane).value, $('#yn', pane).value.trim() || name); history.replaceState(null, '', '/'); $('#x').hidden = false; close(); emit('family', id); } catch (e) { msg(e.message); } };
-  $('#mk', pane).onclick = async () => { try { const f = await S.store.createFamily($('#fn', pane).value.trim(), $('#yn', pane).value.trim() || name); $('#x').hidden = false; close(); emit('family', f.id); } catch (e) { msg(e.message); } };
+  $('#join', pane).onclick = async () => { try { const id = await S.store.joinFamily($('#jc', pane).value, $('#yn', pane).value.trim() || name); history.replaceState(null, '', '/'); $('#x').hidden = false; close(); emit('joined-family', id); } catch (e) { msg(e.message); } };
+  $('#mk', pane).onclick = () => { close(); emit('new-family'); };
   $('#out', pane).onclick = async () => { await S.store.signOut(); location.reload(); };
 }
 
@@ -72,26 +72,26 @@ export function settingsPanel() {
     <h3>People who can see this family</h3><div class="list">${S.snap.members.map(m => `<div class="li"><div style="flex:1"><b>${esc(m.display_name || 'Family member')}</b><small>${m.role}${m.user_id === S.user?.id ? ' · you' : ''}</small></div></div>`).join('')}</div>
     <h3>You</h3>
     <div class="fld"><label for="dn">Your name in this family</label><input type="text" id="dn" value="${esc(mine?.display_name || '')}"></div>
-    <div class="fld"><label for="mp">Which person in the tree are you?</label><select id="mp"><option value="">Not set</option>${S.snap.people.map(p => `<option value="${esc(p.id)}" ${mine?.person_id === p.id ? 'selected' : ''}>${esc(p.call_name || p.name)}</option>`).join('')}</select></div>
+    <div class="fld"><label for="mp">Which person in the tree are you?</label><select id="mp"><option value="">Not set</option>${S.snap.people.filter(p=>!S.snap.members.some(m=>m.person_id===p.id && m.user_id!==S.user.id)).map(p => `<option value="${esc(p.id)}" ${mine?.person_id === p.id ? 'selected' : ''}>${esc(p.call_name || p.name)}</option>`).join('')}</select></div>
     ${owner ? `<div class="fld"><label for="fnm">Family name</label><input type="text" id="fnm" value="${esc(f.name)}"></div>` : ''}
     <div class="row"><button class="btn" id="sv">Save</button></div>
     ${S.families.length > 1 ? `<h3>Switch family</h3><div class="list">${S.families.map(x => `<div class="li ${x.id === f.id ? 'on' : ''}"><div style="flex:1"><b>${esc(x.name)}</b></div>${x.id === f.id ? '' : `<button class="btn ghost sm" data-f="${esc(x.id)}">Open</button>`}</div>`).join('')}</div>` : ''}
-    <div class="row" style="margin-top:30px">${S.store.mode === 'cloud' ? '<button class="btn ghost" id="another">Join or create another family</button><button class="btn ghost" id="out">Sign out</button>' : '<button class="btn danger" id="reset">Reset the demo</button>'}</div>
+    <div class="row" style="margin-top:30px">${S.store.mode === 'cloud' ? '<button class="btn ghost" id="another">Join or create another family</button><button class="btn ghost" id="out">Sign out</button>' : (localStorage.getItem('rooted_library')==='sample'?'<button class="btn danger" id="reset">Reset the sample</button>':'')}</div>
     <p class="meta" style="margin-top:24px">AI: ${S.cfg.ai?.chat ? 'on (' + esc(S.cfg.provider || 'provider') + ')' : 'off, using simple rules'} · Voice: ${S.cfg.ai?.asr ? 'ILMU speech-to-text' : 'browser only'} · Data: ${S.store.mode === 'cloud' ? 'Supabase' : 'this device'}</p>`);
   const share = $('#share', pane);
   if (share) share.onclick = async () => { const text = `Join our family on Rooted to save ${'our grandparents\''} stories. Code: ${f.invite_code}`; if (navigator.share) { try { await navigator.share({ title: 'Rooted', text, url: link }); } catch {} } else { await navigator.clipboard?.writeText(text + ' ' + link); toast('Invite copied'); } };
   const newc = $('#newc', pane); if (newc) newc.onclick = async () => { await S.store.newInvite(f.id); emit('reload'); toast('New code made'); };
   $('#sv', pane).onclick = async () => {
-    if (mine) {
-      if (S.store.mode === 'cloud') { const { error } = await S.store.sb.from('family_members').update({ display_name: $('#dn', pane).value.trim() || null, person_id: $('#mp', pane).value || null }).eq('family_id', f.id).eq('user_id', S.user.id); if (error) return toast(error.message); }
-      else { mine.display_name = $('#dn', pane).value.trim() || null; mine.person_id = $('#mp', pane).value || null; }
-    }
-    const fnm = $('#fnm', pane); if (fnm && fnm.value.trim() && fnm.value.trim() !== f.name) await S.store.update('families', f.id, { name: fnm.value.trim() }).catch(e => toast(e.message));
-    emit('reload'); toast('Saved'); close();
+    const button=$('#sv',pane);button.disabled=true;
+    try {
+      if (mine) await S.store.updateMembership(f.id,{display_name:$('#dn',pane).value.trim()||null,person_id:$('#mp',pane).value||null});
+      const fnm=$('#fnm',pane);if(fnm && fnm.value.trim() && fnm.value.trim()!==f.name) await S.store.update('families',f.id,{name:fnm.value.trim()});
+      await import('./state.js').then(m=>m.refresh());close();toast('Saved');
+    } catch(e){button.disabled=false;toast(e.message);}
   };
   $$('[data-f]', pane).forEach(b => b.onclick = () => { close(); emit('family', b.dataset.f); });
   const another = $('#another', pane); if (another) another.onclick = familyGate;
   const out = $('#out', pane); if (out) out.onclick = async () => { await S.store.signOut(); localStorage.removeItem('rooted_last'); location.reload(); };
-  const reset = $('#reset', pane); if (reset) { let sure = false; reset.onclick = () => { if (!sure) { sure = true; reset.textContent = 'Tap again: this deletes everything on this device'; return; } S.store.reset(); location.reload(); }; }
-  const online = $('#online', pane); if (online) online.onclick = () => { localStorage.removeItem('rooted_demo'); location.reload(); };
+  const reset = $('#reset', pane); if (reset) { let sure = false; reset.onclick = () => { if (!sure) { sure = true; reset.textContent = 'Tap again to reset the sample family'; return; } close(); emit('reset-sample'); }; }
+  const online = $('#online', pane); if (online) online.onclick = () => { close(); emit('start-family'); };
 }
