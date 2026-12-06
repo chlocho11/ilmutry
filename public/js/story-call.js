@@ -171,7 +171,9 @@ export function openStoryCall(opts,onReview) {
       quietUntil=performance.now()+450; setStatus('listening');
     }
     function prompt(text) {
-      if (activeLive && live) { live.requestReply('Say exactly this one question aloud now: '+JSON.stringify(text)); lastSpoken=text; draw(); }
+      if (activeLive && live) {
+        live.requestReply('Ask this question in the current spoken language of the conversation. Preserve its meaning and wait for the answer. Reference wording: '+JSON.stringify(text));
+      }
       else { append('assistant',text); void speak(text); }
     }
     function askConsent() { if(ending || closed) return; phase='consent';consentAt=session.turns.length;prompt(consentLine(p,elder,lastLang)); draw(); }
@@ -240,7 +242,7 @@ export function openStoryCall(opts,onReview) {
     async function connectLive() {
       activeLive=true;
       try {
-        const next=await startRealtimeCall({context:context(),elder,signal:abort.signal,
+        const next=await startRealtimeCall({context:context(),elder,getLanguage:()=>p.language,signal:abort.signal,
           onStatus:v=>{if(!closed && !ending) setStatus(v);},
           onCaption:t=>{if (!closed && !ending) {if(t.role==='user')interim=t;caption=t.text;draw();}},
           onTurn:t=>{if(closed || ending)return;if(t.role==='user'){interim=null;userTurn(t.text,true,t);}else append('assistant',t.text,t);},
@@ -278,8 +280,8 @@ export function openStoryCall(opts,onReview) {
     q('callLang').onchange=e=>{
       const language=e.target.value;if(!language)return;
       p.language=language;void store.update('people',p.id,{language}).catch(()=>{});
-      if(live) live.requestReply('Continue in '+language+'. Ask one question about the last detail.');
-      else void fallbackReply();
+      if(live) live.setLanguage(language);
+      else if(!activeLive) void fallbackReply();
     };
     q('send').onclick=()=>{
       const box=q('txt'), text=box.value.trim();if(!text || q('send').disabled)return;

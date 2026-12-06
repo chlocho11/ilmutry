@@ -21,7 +21,17 @@ test('WebRTC sends the mic track, plays remote audio and checkpoints finalized c
   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>stream},configurable:true});
   S.store={token:async()=>'user-test-token'};
   globalThis.fetch=async (url,options)=>{requests.push(url);assert.equal(options.headers.Authorization,'Bearer user-test-token');return Response.json({sdp:'answer'});};
-  const call=await startRealtimeCall({onTurn:t=>turns.push(t),onDecision:x=>decisions.push(x)});
+  const call=await startRealtimeCall({context:{storyteller:{language:'English'}},getLanguage:()=>'福建话',
+    onTurn:t=>turns.push(t),onDecision:x=>decisions.push(x)});
+  // A pick made while connecting reaches the model before its first greeting.
+  assert.equal(events[0].type,'conversation.item.create');
+  assert.match(events[0].item.content[0].text,/福建话/);
+  assert.deepEqual(events[1],{type:'response.create'});
+  call.setLanguage('广东话');
+  const selection=events.at(-2);
+  assert.equal(selection.item.role,'user');
+  assert.match(selection.item.content[0].text,/广东话/);
+  assert.deepEqual(events.at(-1),{type:'response.create'});
   peer.ontrack({streams:[stream]}); assert.equal(played,true);
   const receive=e=>channel.onmessage({data:JSON.stringify(e)});
   const e={type:'conversation.item.input_audio_transcription.completed',transcript:'At the market.',event_id:'1'};
@@ -32,6 +42,5 @@ test('WebRTC sends the mic track, plays remote audio and checkpoints finalized c
   assert.deepEqual(requests,['/api/realtime']);
   assert.deepEqual(turns.map(t=>t.text),['At the market.','What happened next?','Next time.']);
   assert.equal(decisions[0].save_choice,'later');
-  assert.equal(events[0].type,'response.create');
   await call.stop(); assert.equal(trackStopped,true);
 });

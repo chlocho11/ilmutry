@@ -103,7 +103,11 @@ export function startFamilySetup(seed={}) {
     const picked=explicit || choosing && named;
     if(picked){language=named || text;choosing=false;}
     else if(choosing){language=langOf(text)==='zh'?'华语':langOf(text)==='ms'?'Bahasa Melayu':'Mix lah';choosing=false;}
-    if(rt){rt.sendText(text);update();return;}
+    if(rt){
+      if(picked){rt.setLanguage(language);append('user',language,true);}
+      else rt.sendText(text);
+      update();return;
+    }
     if(!typed && echoes(text,messages.filter(m=>m.role==='assistant').at(-1)?.content))return;
     ++process;stopSpeaking();busy=true;state='thinking';append('user',text,!!picked);
     let response;
@@ -133,13 +137,13 @@ export function startFamilySetup(seed={}) {
   async function live(){
     rtcController=new AbortController();const signal=rtcController.signal;
     try{
-      const call=await startRealtimeCall({sessionType:'family',context:{conversation_so_far:messages.map(m=>({role:m.role,text:m.content})),preferred_language:language},signal,
+      const call=await startRealtimeCall({sessionType:'family',context:{conversation_so_far:messages.map(m=>({role:m.role,text:m.content})),preferred_language:language},getLanguage:()=>language,signal,
         onTurn:({role,text})=>{if(alive && !finishing){const languageChoice=role==='user'&&languages.some(l=>l.toLowerCase()===text.toLowerCase());if(role==='user')choosing=false;append(role,text,languageChoice);}},
         onCaption:({text})=>{if(alive){caption=text;update();}},
         onDecision:d=>{if(d.done){ready=true;if(state!=='speaking')void finish();}},
         onStatus:s=>{if(alive && !finishing){state=s;update();if(ready && s==='listening')void finish();}},
         onError:e=>{if(!alive || signal.aborted || finishing)return;note(e.message);if(rt){rt=null;canUseRealtime=false;void legacy();}}});
-      if(!alive || signal.aborted || finishing)await call.stop();else{rt=call;call.setMuted(typed);if(queuedLanguage){call.sendText(queuedLanguage);queuedLanguage=null;}}
+      if(!alive || signal.aborted || finishing)await call.stop();else{rt=call;call.setMuted(typed);if(queuedLanguage){append('user',queuedLanguage,true);queuedLanguage=null;}}
     }catch(e){if(alive && !signal.aborted && !finishing){canUseRealtime=false;note('Live voice is unavailable. You can continue here.');void legacy();}}
   }
   get('#familyOrb').onclick=()=>{if(finishing)return;++process;rt?.interrupt();stopSpeaking();state='listening';muteUntil=Date.now()+450;update();};

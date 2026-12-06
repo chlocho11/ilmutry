@@ -1,7 +1,7 @@
 import { S } from './state.js';
 
 // WebRTC carries microphone and model audio directly. The data channel carries captions and app actions.
-export async function startRealtimeCall({context={}, sessionType='story', elder=false, onTurn=()=>{},
+export async function startRealtimeCall({context={}, sessionType='story', elder=false, getLanguage, onTurn=()=>{},
   onDecision=()=>{}, onStatus=()=>{}, onError=()=>{}, onCaption=()=>{}, onRecording, signal}) {
   if (!globalThis.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia)
     throw new Error('Live voice needs microphone access on HTTPS or localhost.');
@@ -22,6 +22,12 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
     return order.get(id);
   }
   const send = event => { if (channel.readyState==='open') channel.send(JSON.stringify(event)); };
+  function addUserMessage(text) {
+    send({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text}]}});
+  }
+  function addLanguagePreference(language) {
+    addUserMessage('My spoken language preference for this conversation is '+JSON.stringify(language)+'.');
+  }
   function recordSegment() {
     if (!onRecording || !globalThis.MediaRecorder || stopped) return;
     recorder = new MediaRecorder(mic);
@@ -62,7 +68,13 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
   const timer=setTimeout(()=>lost('Live voice timed out while connecting.'),25000);
   const connected=new Promise((resolve,reject)=>{
     abort.signal.addEventListener('abort',()=>reject(new Error('Live voice connection closed.')),{once:true});
-    channel.onopen=()=>{ if (stopped) return; send({type:'response.create'}); onStatus('listening'); resolve(); };
+    channel.onopen=()=>{
+      if (stopped) return;
+      const selected=getLanguage?.();
+      const opening=sessionType==='family' ? context.preferred_language : context.storyteller?.language;
+      if (selected && selected!==opening) addLanguagePreference(selected);
+      send({type:'response.create'}); onStatus('listening'); resolve();
+    };
   });
   connected.catch(()=>{});
   pc.onconnectionstatechange=()=>{ if (pc.connectionState==='failed') lost('The live voice connection was lost.'); };
@@ -136,8 +148,9 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
     const {sdp}=await res.json();
     await pc.setRemoteDescription({type:'answer',sdp}); await connected;
     return {stop,interrupt,requestReply(instructions){ interrupt(); send({type:'response.create',response:{instructions}}); },
+      setLanguage(language){ interrupt(); addLanguagePreference(language); send({type:'response.create'}); },
       setMuted(muted){ mic.getAudioTracks().forEach(track=>{track.enabled=!muted;}); },
-      sendText(text){ if (!text.trim() || stopped) return; interrupt(); send({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text}]}});
+      sendText(text){ if (!text.trim() || stopped) return; interrupt(); addUserMessage(text);
         onTurn({role:'user',text,order:++sequence}); send({type:'response.create'}); }};
   } catch(err) { await stop(); throw err; }
   finally { clearTimeout(timer); }
