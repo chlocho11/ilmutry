@@ -6,6 +6,7 @@
   "type": "module",
   "engines": { "node": ">=18" },
   "scripts": {
+    "build": "node -e \"require('node:fs').cpSync('prototype/index.html', 'public/prototype/index.html')\"",
     "dev": "node server.js",
     "start": "node server.js",
     "test": "node --test tests/*.test.js"

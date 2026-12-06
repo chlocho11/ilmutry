@@ -29,7 +29,7 @@ npm start            # Node 18+, no dependencies to install
 # open http://localhost:3000
 ```
 
-With no keys set, the sample and personal books work on this device. The app stores family data locally and media in IndexedDB. Choose **Type instead** to try a conversation without a microphone.
+With no keys set, the sample and personal books work on this device. The app stores family data locally and media in IndexedDB. Choose **Type instead** to try a conversation without a microphone. For a hosting build, run `npm run build` to prepare the static `public/` directory, including the reference prototype.
 
 ## Live speech and recordings
 

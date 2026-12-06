@@ -1,5 +1,5 @@
 {
-  "buildCommand": "node -e \"require('node:fs').cpSync('prototype/index.html', 'public/prototype/index.html')\"",
+  "buildCommand": "npm run build",
   "outputDirectory": "public",
   "cleanUrls": true,
   "functions": { "api/*.js": { "maxDuration": 120, "includeFiles": "lib/rooted-companion.md" } },
