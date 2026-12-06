@@ -28,3 +28,20 @@ test('only session SDP goes back to the browser while native audio and family co
     assert.equal(payload.tools[0].name,'story_decision');
   } finally {global.fetch=previousFetch; delete process.env.OPENAI_API_KEY;}
 });
+
+test('an OpenAI-only setup can arrange the family archive using the OpenAI host',async()=>{
+  const {chat,speechReady}=await import('../lib/ai.js');
+  process.env.AI_API_KEY='';
+  process.env.OPENAI_API_KEY='local-test-key';
+  process.env.AI_BASE_URL='https://unused.example.invalid';
+  const previousFetch=global.fetch;
+  global.fetch=async(url,opts)=>{
+    assert.equal(url,'https://api.openai.com/v1/chat/completions');
+    assert.equal(JSON.parse(opts.body).model,'gpt-4.1-mini');
+    return Response.json({choices:[{message:{content:'{"title":"Our family"}'}}]});
+  };
+  try {
+    assert.equal(speechReady(),false);
+    assert.deepEqual(await chat([],{json:true}),{title:'Our family'});
+  } finally {global.fetch=previousFetch;delete process.env.OPENAI_API_KEY;delete process.env.AI_BASE_URL;}
+});
