@@ -64,6 +64,19 @@ try{
   assert.equal(await page.locator('.own-card .tree-person strong').innerText(),'June');
   await page.reload();await page.locator('.own-card .tree-person strong').waitFor();
   assert.equal(await page.locator('.tree-person').count(),2);
+  await page.locator('[data-about]').click();
+  await page.click('#lType');
+  // Books created while browsing the sample stay in its separate library.
+  await page.locator('#familyText').waitFor();
+  await page.click('#familyWrap');
+  await page.locator('#ff').fill('Our personal book');
+  await page.getByLabel('Your name',{exact:true}).fill('Siti');
+  await page.getByLabel('What the family calls you',{exact:true}).fill('Siti');
+  await page.click('#createFamily');
+  await page.getByRole('button',{name:/Our personal book/}).waitFor();
+  await page.locator('#books [data-about]').click();await page.click('#lType');
+  await page.locator('#txt').waitFor();
+  assert.match(await page.locator('.room-bar').innerText(),/Siti/);
   assert.deepEqual(errors,[]);
   console.log('Library, tree editing, setup and reload passed at '+width+'px');
   await page.close();

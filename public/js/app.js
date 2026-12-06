@@ -98,12 +98,30 @@ async function openFamily(id,personId) {
   else address('family/'+encodeURIComponent(id));
 }
 function landing() {++pageRequest;stop();close();showPage('landing');address('landing');}
+function chooseChatItem(title,items,onChoose) {
+  const pane=open(`<section class="voice-room"><header class="room-bar"><h2>${esc(title)}</h2></header>
+    <div class="room-thread picker-choices">${items.map((item,i)=>`<button class="call-choice" data-choice="${i}"><strong>${esc(item.label)}</strong><span aria-hidden="true">›</span></button>`).join('')}</div></section>`);
+  $$('[data-choice]',pane).forEach(b=>b.onclick=()=>Promise.resolve(onChoose(items[Number(b.dataset.choice)].id)).catch(fail));
+}
 async function startOwn(options={}) {
   landing();await personalStore();S.family=S.snap=null;S.tellerId=null;
   const enter=async()=>{
     S.user=S.store.user();
-    if(options.books || (await S.store.myFamilies()).length)return showBooks();
-    startFamilySetup({typed:options.typed===true});
+    if(options.books)return showBooks();
+    const books=await S.store.myFamilies();
+    if(!books.length)return startFamilySetup({typed:options.typed===true});
+    if(!options.chat)return showBooks();
+    const enterBook=async id=>{
+      await openFamily(id);
+      if(page!=='home' || S.family?.id!==id)return;
+      const speakAs=personId=>{showPerson(personId);storyChat({typed:options.typed===true});};
+      const ownId=S.snap.members.find(m=>m.user_id===S.user.id)?.person_id;
+      if(S.snap.people.some(p=>p.id===ownId))return speakAs(ownId);
+      if(!S.snap.people.length)return toast('Add a family member to start a chat.');
+      chooseChatItem('Who is speaking?',S.snap.people.map(p=>({id:p.id,label:displayName(p)})),speakAs);
+    };
+    if(books.length===1)return enterBook(books[0].id);
+    chooseChatItem('Choose a family book',books.map(b=>({id:b.id,label:b.name})),enterBook);
   };
   if(!S.user)return welcome(true,{onSuccess:()=>enter().catch(fail)});
   return enter();

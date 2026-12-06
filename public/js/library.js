@@ -26,8 +26,8 @@ function wireHeader(el) {
   const elder=$('[data-elder]',el); if (elder) elder.onclick=()=>emit('family-elder');
 }
 export function wireLanding() {
-  $('#lStart').onclick = () => emit('start-family');
-  $('#lType').onclick = () => emit('start-family',{typed:true});
+  $('#lStart').onclick = () => emit('start-family',{chat:true});
+  $('#lType').onclick = () => emit('start-family',{chat:true,typed:true});
   $('#lBooks').onclick = () => emit('personal-library');
   $('#lSample').onclick = () => emit('sample-library');
 }
