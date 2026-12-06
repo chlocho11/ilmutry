@@ -98,12 +98,15 @@ async function openFamily(id,personId) {
   else address('family/'+encodeURIComponent(id));
 }
 function landing() {++pageRequest;stop();close();showPage('landing');address('landing');}
-async function startOwn() {
+async function startOwn(options={}) {
   landing();await personalStore();S.family=S.snap=null;S.tellerId=null;
-  if(!S.user)return welcome(true);
-  const books=await S.store.myFamilies();
-  if(books.length)return showBooks();
-  startFamilySetup();
+  const enter=async()=>{
+    S.user=S.store.user();
+    if(options.books || (await S.store.myFamilies()).length)return showBooks();
+    startFamilySetup({typed:options.typed===true});
+  };
+  if(!S.user)return welcome(true,{onSuccess:()=>enter().catch(fail)});
+  return enter();
 }
 async function readAddress() {
   if(isElder())exitElder();close();
@@ -141,7 +144,8 @@ on('change',draw);on('go',setView);on('play',()=>playFilm());on('add-story',()=>
 on('saved',ids=>{newIds=ids;setView('path');toast(ids.length===1?'Saved to the life path':ids.length+' chapters saved to the life path');});
 on('family',id=>openFamily(id).catch(fail));on('books',()=>showBooks().catch(fail));on('landing',landing);
 on('new-family',()=>{stop();startFamilySetup();});
-on('start-family',()=>startOwn().catch(fail));
+on('start-family',options=>startOwn(options).catch(fail));
+on('personal-library',()=>startOwn({books:true}).catch(fail));
 on('sample-library',async()=>{try{await sampleStore();await showBooks();}catch(e){fail(e);}});
 on('reset-sample',async()=>{try{await S.store.reset();await sampleStore();await showBooks();}catch(e){fail(e);}});
 on('signed-in',async()=>{S.user=S.store.user();if(new URLSearchParams(location.search).get('join'))return familyGate();if((await S.store.myFamilies()).length)await showBooks();else startFamilySetup();});

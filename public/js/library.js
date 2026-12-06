@@ -1,6 +1,6 @@
 import { $, $$, esc, ylab, sortKey } from './util.js';
 import { S, emit, displayName } from './state.js';
-import { svgScene, mini } from './scenes.js';
+import { svgScene } from './scenes.js';
 import { buildTree } from './family-tree.js';
 
 const branchColours = ['#d9a35b','#7fb8a6','#d08a9c','#97a6e0','#b8c46a','#e39a6f'];
@@ -26,8 +26,9 @@ function wireHeader(el) {
   const elder=$('[data-elder]',el); if (elder) elder.onclick=()=>emit('family-elder');
 }
 export function wireLanding() {
-  $$('[data-scenery]').forEach(g => {g.innerHTML = mini(g.dataset.scenery,g.dataset.lit === 'true');});
-  $('#lStart').onclick = $('#lStart2').onclick = () => emit('start-family');
+  $('#lStart').onclick = () => emit('start-family');
+  $('#lType').onclick = () => emit('start-family',{typed:true});
+  $('#lBooks').onclick = () => emit('personal-library');
   $('#lSample').onclick = () => emit('sample-library');
 }
 export function drawShelf(snapshots) {

@@ -27,7 +27,7 @@ async function ask(task,body,signal) {
 export function startFamilySetup(seed={}) {
   if(active)void active.leave();
   const messages=[...(seed.messages||[])];
-  let language=seed.language||'',state='connecting',caption='',typed=false,historyOn=false,choosing=!language;
+  let language=seed.language||'',state='connecting',caption='',typed=seed.typed===true,historyOn=false,choosing=!language;
   let rt=null, voice=null, alive=true, process=0, busy=false, finishing=false, ready=false, muteUntil=0, leaveConfirm=false;
   let canUseRealtime=!!S.cfg.ai?.realtime, earphones=localStorage.getItem('rooted_headphones')==='1';
   const controller=new AbortController();
@@ -161,7 +161,7 @@ export function startFamilySetup(seed={}) {
     state='listening';update();if(typed)get('#familyText').focus();
   };
   get('#familyTyped').onsubmit=e=>{e.preventDefault();const box=get('#familyText');if(!box.value.trim()||busy)return;const msg=box.value;box.value='';void answer(msg);};
-  update();if(canUseRealtime)void live();else void legacy();
+  update();if(typed){void legacy();get('#familyText').focus();}else if(canUseRealtime)void live();else void legacy();
 }
 
 function review(source,ctx,prior) {

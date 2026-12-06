@@ -1,6 +1,6 @@
 // Offline shell: the app opens without a connection; data and AI still need the network.
-const CACHE = 'rooted-v3.1';
-const SHELL = ['/', '/index.html', '/sample-family.json','/css/app.css','/css/film.css','/css/story-call.css', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png',
+const CACHE = 'rooted-v3.2';
+const SHELL = ['/', '/index.html', '/sample-family.json','/lim-family-cover.jpg','/css/app.css','/css/film.css','/css/story-call.css', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png',
   ...['app', 'util', 'state', 'store', 'sample', 'kin', 'scenes', 'path', 'film', 'story', 'people', 'elder', 'auth', 'ai', 'recorder', 'scribe', 'scribe-pcm',
     'family-draft','family-tree','family-setup','library','conversation','story-call','orb','realtime','film-media','film-player'].map(n => `/js/${n}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

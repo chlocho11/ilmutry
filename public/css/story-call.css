@@ -26,3 +26,51 @@
 body.elder .story-call .btn,body.elder .call-choice{min-height:56px}
 @media(max-width:560px){.call-header{gap:12px}.call-orb{width:62px;height:62px}.call-chat{max-height:34vh}.call-tools .btn{padding:9px 13px}.call-choice{padding:15px}.call-choice strong{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.call-orb{animation:none!important}}
+
+.chat-home,.voice-room {
+  --paper:#f7f8f1; --ink-chat:#183e33; --soft:#56685d; --edge:#cbd6c9;
+  --leaf:#194b3b; --wash:#e2ecd9; --gold:#e6b962;
+  color:var(--ink-chat);font-family:Inter,system-ui,sans-serif;
+}
+.chat-home {min-height:100%;background:var(--paper)}
+.home-bar {display:flex;align-items:center;justify-content:space-between;padding:20px clamp(20px,6vw,96px);border-bottom:1px solid var(--edge)}
+.rooted-wordmark {display:flex;align-items:center;gap:10px;font:600 34px/1 "Cormorant Garamond",Georgia,serif}
+.brand-seal {display:grid;place-items:center;width:37px;height:37px;border-radius:11px 11px 11px 3px;background:var(--leaf);color:#fff3cf;font:21px Georgia,serif}
+.wordmark-zh {margin-left:2px;color:var(--soft);font:15px "Noto Serif SC",serif;letter-spacing:.1em}
+.book-link,.type-action {display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;color:var(--leaf);font:600 14px Inter,system-ui,sans-serif}
+.book-link:hover,.type-action:hover {text-decoration:underline}
+.book-glyph {width:16px;height:18px;border:1.7px solid currentColor;border-left-width:4px;border-radius:2px 4px 4px 2px}
+.home-spread {max-width:1250px;margin:auto;min-height:calc(100svh - 87px);display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(36px,7vw,110px);align-items:center;padding:clamp(40px,8vh,100px) clamp(24px,6vw,90px)}
+.chat-invitation {max-width:530px}
+.voice-stamp {display:inline-flex;align-items:center;justify-content:center;gap:4px;width:60px;height:60px;color:#f7d798;background:var(--leaf);border-radius:50% 50% 50% 18%}
+.voice-stamp i {background:currentColor;width:4px;height:12px;border-radius:3px}
+.voice-stamp i:nth-child(2),.voice-stamp i:nth-child(4){height:23px}.voice-stamp i:nth-child(3){height:34px}
+.chat-invitation h1 {margin:20px 0 24px;font:500 clamp(62px,7.8vw,108px)/.95 "Cormorant Garamond",Georgia,serif;letter-spacing:-.045em}
+.opening-message {display:table;max-width:420px;background:var(--wash);border-radius:4px 21px 21px 21px;padding:17px 22px}
+.speaker-name,.bubble-speaker {display:block;color:#365c45;font:650 12px/1.4 Inter,system-ui,sans-serif}
+.opening-message p {margin:5px 0 0;font-size:clamp(16px,1.65vw,20px);line-height:1.55}
+.home-actions {display:flex;flex-wrap:wrap;align-items:center;gap:24px;margin-top:30px}
+.talk-action {display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:11px 25px;border-radius:30px;background:var(--leaf);color:#fff;font:600 16px Inter,system-ui,sans-serif}
+.talk-action:hover {background:#25634c}
+.mic-glyph {position:relative;width:15px;height:14px;border:2px solid currentColor;border-top:0;border-radius:0 0 9px 9px;margin:0 2px 3px}
+.mic-glyph::before {content:"";position:absolute;left:2px;top:-3px;width:7px;height:13px;border-radius:5px;background:currentColor}
+.mic-glyph::after {content:"";position:absolute;left:5px;bottom:-6px;width:2px;height:5px;background:currentColor}
+.mic-hint {margin:12px 0 0;color:var(--soft);font-size:13px}
+.sample-print {position:relative;display:block;justify-self:center;width:min(100%,420px);padding:14px 14px 0;text-align:left;background:#fffdf5;color:var(--ink-chat);border:1px solid #dbd7c7;box-shadow:0 18px 35px -23px #45453570;transform:rotate(2deg)}
+.sample-print::before {content:"";position:absolute;inset:4px -5px -6px 4px;z-index:-1;background:#eeeada;border:1px solid #d9d5c3;transform:rotate(-3.5deg)}
+.print-image {display:block;overflow:hidden;background:#dcd9c9;aspect-ratio:1.35}
+.print-image img {width:100%;height:100%;object-fit:cover}
+.print-caption {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 7px 20px}
+.sample-label {display:block;font:500 13px/1.3 Inter,system-ui,sans-serif;color:var(--soft)}
+.print-caption strong {display:block;font:600 32px/1.1 "Cormorant Garamond",Georgia,serif;margin-top:4px}
+.print-arrow {display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--edge);border-radius:50%;font-size:21px}
+.sample-print:hover .print-arrow {background:var(--wash)}
+.chat-home :focus-visible,.voice-room :focus-visible {outline:3px solid #a56516;outline-offset:3px}
+@media(max-width:720px){
+  .home-bar {padding:12px 20px}.rooted-wordmark{font-size:28px}.wordmark-zh{display:none}
+  .home-spread {display:flex;flex-direction:column;align-items:stretch;justify-content:center;min-height:calc(100svh - 71px);gap:36px;max-width:560px;padding:32px 24px}
+  .chat-invitation h1{margin:15px 0 19px}.voice-stamp{width:46px;height:46px}.voice-stamp i:nth-child(3){height:26px}
+  .home-actions{margin-top:22px}.sample-print{align-self:stretch;display:flex;align-items:center;gap:12px;width:auto;padding:8px;transform:none;border-radius:10px}
+  .sample-print::before{display:none}.print-image{width:92px;height:78px;border-radius:5px;flex:none}
+  .print-caption{flex:1;padding:3px 5px}.print-caption strong{font-size:24px}
+}
