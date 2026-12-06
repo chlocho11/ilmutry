@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('only session SDP goes back to the browser while native audio and family context reach OpenAI', async () => {
+  const endpoint = await import('../api/realtime.js').catch(() => ({}));
+  assert.equal(typeof endpoint.default, 'function');
+  process.env.OPENAI_API_KEY = 'local-test-key';
+  process.env.SUPABASE_URL = '';
+  process.env.SUPABASE_ANON_KEY = '';
+  const previousFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, request) => {
+    assert.equal(url, 'https://api.openai.com/v1/realtime/calls');
+    assert.equal(request.headers.Authorization, 'Bearer local-test-key');
+    assert.match(request.body.get('sdp'), /m=audio/);
+    payload = JSON.parse(request.body.get('session'));
+    return new Response('v=0\r\ns=answer\r\n');
+  };
+  try {
+    const req = {method:'POST',headers:{},body:{sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n',sessionType:'story',context:{session_mode:'continue',continue_conversation:{summary:'rain at the market'}}}};
+    const res = {setHeader(){},end(value){ this.body=value; }};
+    await endpoint.default(req,res);
+    assert.equal(res.statusCode,200);
+    assert.deepEqual(JSON.parse(res.body),{sdp:'v=0\r\ns=answer\r\n'});
+    assert.deepEqual(payload.output_modalities,['audio']);
+    assert.equal(payload.audio.input.turn_detection.interrupt_response,true);
+    assert.match(payload.instructions,/rain at the market/);
+    assert.equal(payload.tools[0].name,'story_decision');
+  } finally {global.fetch=previousFetch; delete process.env.OPENAI_API_KEY;}
+});

@@ -9,7 +9,7 @@ export default function handler(req, res) {
   send(res, 200, {
     supabaseUrl: env('SUPABASE_URL'),
     supabaseAnonKey: env('SUPABASE_ANON_KEY'),
-    ai: { chat: ai, scribe: scribeReady(), asr: scribeReady() || ai && env('SPEECH_ENABLED', '1') !== '0', tts: ai && env('SPEECH_ENABLED', '1') !== '0' },
+    ai: { chat: ai, realtime: !!env('OPENAI_API_KEY'), scribe: scribeReady(), asr: scribeReady() || ai && env('SPEECH_ENABLED', '1') !== '0', tts: ai && env('SPEECH_ENABLED', '1') !== '0' },
     provider: ai ? new URL(env('AI_BASE_URL', 'https://api.ilmu.ai/v1')).hostname : null,
   });
 }
