@@ -26,6 +26,18 @@ test('only session SDP goes back to the browser while native audio and family co
     assert.equal(payload.audio.input.turn_detection.interrupt_response,true);
     assert.match(payload.instructions,/rain at the market/);
     assert.equal(payload.tools[0].name,'story_decision');
+    for (const [sessionType, context] of [
+      ['family', {preferred_language:'广东话'}],
+      ['story', {storyteller:{language:'福建话'}}]
+    ]) {
+      await endpoint.default({...req,body:{...req.body,sessionType,context}},res);
+      assert.equal(res.statusCode,200);
+      const opening = sessionType === 'family' ? '广东话' : '福建话';
+      assert.ok(payload.instructions.includes('Opening language preference: '+JSON.stringify(opening)));
+      assert.match(payload.instructions,/Hokkien/);
+      assert.match(payload.instructions,/Cantonese/);
+      assert.equal(payload.audio.input.transcription.language,undefined);
+    }
   } finally {global.fetch=previousFetch; delete process.env.OPENAI_API_KEY;}
 });
 
