@@ -4,10 +4,9 @@
 import { uid } from './util.js';
 import { sampleFamily } from './sample.js';
 
-const TABLES = ['families', 'family_members', 'people', 'relations', 'stories', 'story_people', 'traits', 'memories', 'chats'];
+const TABLES = ['families', 'family_members', 'people', 'relations', 'stories', 'story_people', 'traits', 'memories', 'chats', 'conversations'];
 
 /* ===================== local (this device) ===================== */
-const LKEY = 'rooted_local_db_v1';
 function idb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open('rooted_media', 1);
@@ -23,17 +22,26 @@ function normaliseRel(r) {
   return r;
 }
 
-export function localStore() {
+export function localStore({sample = true} = {}) {
+  const LKEY = sample ? 'rooted_sample_v2' : 'rooted_local_db_v1';
   let db;
   const load = () => { try { db = JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch { db = null; } };
   const save = () => localStorage.setItem(LKEY, JSON.stringify(db));
   load();
+  let seed;
+  const needsSample = sample && !db?.families?.length;
   if (!db || !db.families) {
     db = Object.fromEntries(TABLES.map(t => [t, []]));
     db.user = { id: 'local-user', email: 'this device' };
-    const s = sampleFamily(db.user.id);
-    for (const t of TABLES) db[t].push(...(s[t] || []));
-    save();
+  }
+  for (const table of TABLES) db[table] ||= [];
+  function ready() {
+    if (!needsSample || db.families.length) return;
+    seed ||= sampleFamily(db.user.id).then(rows => {
+      for (const t of TABLES) db[t].push(...(rows[t] || []));
+      save();
+    }).catch(err => { seed = null; throw err; });
+    return seed;
   }
   const urls = new Map();
   const api = {
@@ -42,7 +50,8 @@ export function localStore() {
     onAuth() {},
     async signUp() { return db.user; }, async signIn() { return db.user; }, async signOut() {}, async sendReset() {},
     async myFamilies() {
-      return db.family_members.filter(m => m.user_id === db.user.id).map(m => ({ ...db.families.find(f => f.id === m.family_id), role: m.role })).filter(f => f.id);
+      await ready();
+      return db.family_members.filter(m => m.user_id === db.user.id).map(m => ({ ...db.families.find(f => f.id === m.family_id), role: m.role, person_id: m.person_id, display_name: m.display_name })).filter(f => f.id);
     },
     async createFamily(name, display) {
       const f = { id: uid(), name: name || 'Our family', invite_code: Math.random().toString(36).slice(2, 8).toUpperCase(), created_by: db.user.id, created_at: new Date().toISOString() };
@@ -51,10 +60,11 @@ export function localStore() {
     },
     async joinFamily() { throw new Error('Joining a family needs the online version. This demo keeps everything on this device.'); },
     async load(fid) {
+      await ready();
       const by = t => db[t].filter(r => r.family_id === fid);
       const stories = by('stories'), ids = new Set(stories.map(s => s.id));
       return { family: db.families.find(f => f.id === fid), members: by('family_members'), people: by('people'), relations: by('relations'), stories,
-        links: db.story_people.filter(l => ids.has(l.story_id)), traits: by('traits'), memories: by('memories'), chats: by('chats') };
+        links: db.story_people.filter(l => ids.has(l.story_id)), traits: by('traits'), memories: by('memories'), chats: by('chats'), conversations: by('conversations') };
     },
     async insert(table, row) {
       const r = { id: uid(), created_at: new Date().toISOString(), ...row };
@@ -144,8 +154,8 @@ export function cloudStore(cfg) {
     async sendReset(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin })); },
     async token() { const { data } = await sb.auth.getSession(); return data.session?.access_token || null; },
     async myFamilies() {
-      const rows = ok(await sb.from('family_members').select('role, families(*)').eq('user_id', user.id));
-      return rows.filter(r => r.families).map(r => ({ ...r.families, role: r.role }));
+      const rows = ok(await sb.from('family_members').select('role,person_id,display_name,families(*)').eq('user_id', user.id));
+      return rows.filter(r => r.families).map(r => ({ ...r.families, role: r.role, person_id: r.person_id, display_name:r.display_name }));
     },
     async createFamily(name, display) { return ok(await sb.rpc('create_family', { p_name: name, p_display: display || null })); },
     async joinFamily(code, display) { return ok(await sb.rpc('join_family', { p_code: code, p_display: display || null })); },
