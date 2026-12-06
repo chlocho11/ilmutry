@@ -14,6 +14,13 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
   let mic, recorder, stopped=false, heard=false, recorded, responseActive=false, stopTask;
   const seen = new Set();
   const captions = new Map();
+  const order = new Map();
+  let sequence = 0;
+  function itemOrder(id) {
+    if (!id) return ++sequence;
+    if (!order.has(id)) order.set(id,++sequence);
+    return order.get(id);
+  }
   const send = event => { if (channel.readyState==='open') channel.send(JSON.stringify(event)); };
   function recordSegment() {
     if (!onRecording || !globalThis.MediaRecorder || stopped) return;
@@ -22,7 +29,7 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
     clip.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
     recorded = new Promise(resolve => {
       clip.onstop = async () => {
-        try { if (clip.hasSpeech && parts.length) await onRecording(new Blob(parts,{type:clip.mimeType})); }
+        try { if (clip.hasSpeech && parts.length) await onRecording(new Blob(parts,{type:clip.mimeType}),{itemId:clip.itemId}); }
         catch (error) { onError(error); }
         finally { resolve(); }
       };
@@ -70,7 +77,11 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
     if (seen.has(e.event_id)) return;
     if (e.event_id) seen.add(e.event_id);
     switch(e.type) {
-      case 'input_audio_buffer.speech_started': heard=true; onStatus('listening'); break;
+      case 'conversation.item.added': case 'conversation.item.created': case 'response.output_item.added':
+        if (e.item?.id) itemOrder(e.item.id); break;
+      case 'input_audio_buffer.committed': if (e.item_id) itemOrder(e.item_id); break;
+      case 'input_audio_buffer.speech_started':
+        heard=true; if(recorder) recorder.itemId=e.item_id; itemOrder(e.item_id); onStatus('listening'); break;
       case 'input_audio_buffer.speech_stopped': finishSegment(); recordSegment(); onStatus('thinking'); break;
       case 'response.created': responseActive=true; break;
       case 'output_audio_buffer.started': onStatus('speaking'); break;
@@ -86,7 +97,7 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
       case 'conversation.item.input_audio_transcription.completed':
       case 'response.output_audio_transcript.done':
         captions.delete(e.item_id);
-        if (e.transcript?.trim()) onTurn({role:e.type.startsWith('conversation.')?'user':'assistant',text:e.transcript.trim(),itemId:e.item_id});
+        if (e.transcript?.trim()) onTurn({role:e.type.startsWith('conversation.')?'user':'assistant',text:e.transcript.trim(),itemId:e.item_id,order:itemOrder(e.item_id)});
         break;
       case 'response.function_call_arguments.done': {
         if (e.name==='family_tree_ready' && sessionType==='family') {
@@ -127,7 +138,7 @@ export async function startRealtimeCall({context={}, sessionType='story', elder=
     return {stop,interrupt,requestReply(instructions){ interrupt(); send({type:'response.create',response:{instructions}}); },
       setMuted(muted){ mic.getAudioTracks().forEach(track=>{track.enabled=!muted;}); },
       sendText(text){ if (!text.trim() || stopped) return; interrupt(); send({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text}]}});
-        onTurn({role:'user',text}); send({type:'response.create'}); }};
+        onTurn({role:'user',text,order:++sequence}); send({type:'response.create'}); }};
   } catch(err) { await stop(); throw err; }
   finally { clearTimeout(timer); }
 }
